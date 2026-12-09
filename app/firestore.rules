@@ -1,0 +1,288 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function membershipPath(clubId, uid) {
+      return /databases/$(database)/documents/clubs/$(clubId)/members/$(uid);
+    }
+
+    function hasActiveMembership(clubId) {
+      return signedIn()
+        && exists(membershipPath(clubId, request.auth.uid))
+        && get(membershipPath(clubId, request.auth.uid)).data.status == 'active';
+    }
+
+    function hasClubRole(clubId, roles) {
+      return hasActiveMembership(clubId)
+        && get(membershipPath(clubId, request.auth.uid)).data.role in roles;
+    }
+
+    function isClubAdmin(clubId) {
+      return hasClubRole(clubId, ['owner', 'admin']);
+    }
+
+    function optionalString(data, field, maxLength) {
+      return !(field in data)
+        || (data[field] is string && data[field].size() <= maxLength);
+    }
+
+    function validMemberProfile(data) {
+      return data.keys().hasOnly([
+          'displayName', 'photoURL', 'role', 'status', 'joinedAt',
+          'favoriteAuthors', 'favoriteBooks', 'genres', 'hobbies', 'about',
+          'sharedLocationLabel', 'profileUpdatedAt'
+        ])
+        && data.keys().hasAll([
+          'displayName', 'role', 'status', 'joinedAt', 'favoriteAuthors',
+          'favoriteBooks', 'genres', 'hobbies', 'about', 'profileUpdatedAt'
+        ])
+        && data.displayName is string
+        && data.displayName.size() > 0
+        && data.displayName.size() <= 80
+        && optionalString(data, 'photoURL', 2048)
+        && data.role in ['owner', 'admin', 'member']
+        && data.status in ['active', 'removed']
+        && data.joinedAt is timestamp
+        && data.favoriteAuthors is list
+        && data.favoriteAuthors.size() <= 20
+        && data.favoriteBooks is list
+        && data.favoriteBooks.size() <= 20
+        && data.genres is list
+        && data.genres.size() <= 20
+        && data.hobbies is list
+        && data.hobbies.size() <= 30
+        && data.about is string
+        && data.about.size() <= 500
+        && optionalString(data, 'sharedLocationLabel', 100)
+        && data.profileUpdatedAt == request.time;
+    }
+
+    function validEvent(data) {
+      return data.keys().hasOnly([
+          'title', 'startsAt', 'endsAt', 'timezone', 'venueName', 'venueAddress',
+          'onlineDetails', 'hostUid', 'notes', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'title', 'startsAt', 'timezone', 'venueName', 'notes', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 120
+        && data.startsAt is timestamp
+        && (!('endsAt' in data) || (data.endsAt is timestamp && data.endsAt >= data.startsAt))
+        && data.timezone is string
+        && data.timezone.size() <= 80
+        && data.venueName is string
+        && data.venueName.size() <= 160
+        && optionalString(data, 'venueAddress', 500)
+        && optionalString(data, 'onlineDetails', 1000)
+        && optionalString(data, 'hostUid', 128)
+        && data.notes is string
+        && data.notes.size() <= 4000
+        && data.status in ['scheduled', 'cancelled']
+        && data.createdBy is string
+        && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function validBook(data) {
+      return data.keys().hasOnly([
+          'title', 'authors', 'subtitle', 'publisher', 'publishedDate', 'description',
+          'isbn10', 'isbn13', 'pageCount', 'categories', 'language', 'coverURL',
+          'provider', 'providerWorkId', 'providerEditionId', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll(['title', 'authors', 'provider', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 300
+        && data.authors is list
+        && data.authors.size() > 0
+        && data.authors.size() <= 20
+        && optionalString(data, 'subtitle', 300)
+        && optionalString(data, 'publisher', 200)
+        && optionalString(data, 'publishedDate', 40)
+        && optionalString(data, 'description', 10000)
+        && optionalString(data, 'isbn10', 20)
+        && optionalString(data, 'isbn13', 20)
+        && (!('pageCount' in data) || (data.pageCount is int && data.pageCount >= 0))
+        && (!('categories' in data) || (data.categories is list && data.categories.size() <= 30))
+        && optionalString(data, 'language', 20)
+        && optionalString(data, 'coverURL', 2048)
+        && data.provider in ['googleBooks', 'openLibrary', 'manual']
+        && optionalString(data, 'providerWorkId', 200)
+        && optionalString(data, 'providerEditionId', 200)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function validReadingEntry(data) {
+      return data.keys().hasOnly([
+          'bookId', 'readAt', 'discussionEventId', 'clubRating', 'clubNotes', 'addedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll(['bookId', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.bookId is string
+        && data.bookId.size() > 0
+        && data.bookId.size() <= 200
+        && (!('readAt' in data) || data.readAt is timestamp)
+        && optionalString(data, 'discussionEventId', 200)
+        && (!('clubRating' in data) || (data.clubRating is int && data.clubRating >= 1 && data.clubRating <= 5))
+        && optionalString(data, 'clubNotes', 4000)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function validRecommendation(data) {
+      return data.keys().hasOnly([
+          'bookId', 'recommendedBy', 'note', 'status', 'createdAt', 'updatedAt', 'statusUpdatedBy'
+        ])
+        && data.keys().hasAll(['bookId', 'recommendedBy', 'status', 'createdAt', 'updatedAt'])
+        && data.bookId is string
+        && data.bookId.size() > 0
+        && data.bookId.size() <= 200
+        && optionalString(data, 'note', 2000)
+        && data.status in ['suggested', 'shortlisted', 'chosen', 'read', 'passed']
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time
+        && optionalString(data, 'statusUpdatedBy', 128);
+    }
+
+    match /users/{uid} {
+      allow get: if isSelf(uid);
+      allow list: if false;
+      // Account profile bootstrap/deletion and membership synchronization are server-managed.
+      allow create, update, delete: if false;
+
+      match /clubMemberships/{clubId} {
+        allow get, list: if isSelf(uid);
+        // Membership indexes are maintained atomically by trusted server code.
+        allow create, update, delete: if false;
+      }
+
+      match /archivedClubs/{clubId} {
+        allow get, list: if isSelf(uid);
+        // Archived-club indexes are maintained by trusted lifecycle functions.
+        allow create, update, delete: if false;
+      }
+
+      match /archivedClubs/{clubId} {
+        allow get, list: if isSelf(uid);
+        // Archived-club indexes are maintained by trusted lifecycle functions.
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /clubs/{clubId} {
+      allow get, list: if hasActiveMembership(clubId);
+      // Club creation, owner changes, archival, and deletion use trusted server workflows.
+      allow create, update, delete: if false;
+
+      match /members/{uid} {
+        allow get, list: if hasActiveMembership(clubId) && resource.data.status == 'active';
+        allow create, delete: if false;
+        allow update: if isSelf(uid)
+          && hasActiveMembership(clubId)
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.status == resource.data.status
+          && request.resource.data.joinedAt == resource.data.joinedAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'displayName', 'photoURL', 'favoriteAuthors', 'favoriteBooks', 'genres',
+            'hobbies', 'about', 'sharedLocationLabel', 'profileUpdatedAt'
+          ])
+          && validMemberProfile(request.resource.data);
+      }
+
+      match /memberPrivate/{uid} {
+        // No private-profile feature is in the MVP; keep this path closed until one is designed.
+        allow read, write: if false;
+      }
+
+      match /events/{eventId} {
+        allow get, list: if hasActiveMembership(clubId);
+        allow create: if isClubAdmin(clubId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && validEvent(request.resource.data);
+        allow update: if isClubAdmin(clubId)
+          && validEvent(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isClubAdmin(clubId);
+
+        // RSVP is intentionally disabled in the initial MVP.
+        match /rsvps/{uid} {
+          allow read, write: if false;
+        }
+      }
+
+      match /books/{bookId} {
+        allow get, list: if hasActiveMembership(clubId);
+        allow create: if hasActiveMembership(clubId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && validBook(request.resource.data);
+        allow update: if hasActiveMembership(clubId)
+          && (isClubAdmin(clubId) || resource.data.createdBy == request.auth.uid)
+          && validBook(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isClubAdmin(clubId);
+      }
+
+      match /readingHistory/{entryId} {
+        allow get, list: if hasActiveMembership(clubId);
+        allow create: if isClubAdmin(clubId)
+          && request.resource.data.addedBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && validReadingEntry(request.resource.data);
+        allow update: if isClubAdmin(clubId)
+          && validReadingEntry(request.resource.data)
+          && request.resource.data.addedBy == resource.data.addedBy
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isClubAdmin(clubId);
+      }
+
+      match /recommendations/{recommendationId} {
+        allow get, list: if hasActiveMembership(clubId);
+        allow create: if hasActiveMembership(clubId)
+          && request.resource.data.recommendedBy == request.auth.uid
+          && request.resource.data.status == 'suggested'
+          && !('statusUpdatedBy' in request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && validRecommendation(request.resource.data);
+        allow update: if hasActiveMembership(clubId)
+          && validRecommendation(request.resource.data)
+          && request.resource.data.recommendedBy == resource.data.recommendedBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && (
+            (resource.data.recommendedBy == request.auth.uid
+              && request.resource.data.status == resource.data.status
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note', 'updatedAt']))
+            || (isClubAdmin(clubId)
+              && (request.resource.data.status == resource.data.status
+                || request.resource.data.statusUpdatedBy == request.auth.uid))
+          );
+        allow delete: if isClubAdmin(clubId)
+          || (hasActiveMembership(clubId) && resource.data.recommendedBy == request.auth.uid);
+      }
+
+      match /invitations/{invitationId} {
+        allow get, list: if isClubAdmin(clubId);
+        // Tokens are redeemed and invitation records are maintained by trusted functions.
+        allow create, update, delete: if false;
+      }
+    }
+
+    // All other documents and collections are private by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

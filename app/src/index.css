@@ -1,0 +1,68 @@
+:root {
+  font-family: 'Segoe UI', Arial, sans-serif;
+  color: #263b32;
+  background: #f7f7f2;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+  --ink: #263b32;
+  --ink-soft: #66766d;
+  --forest: #1e493b;
+  --forest-dark: #15372e;
+  --sage: #dce8dc;
+  --paper: #fffefa;
+  --canvas: #f7f7f2;
+  --line: #e7e9e1;
+  --muted: #879188;
+  --peach: #f5e2d4;
+  --lilac: #e9e1f3;
+  --gold: #e8bd70;
+  --shadow: 0 10px 32px rgba(34, 55, 43, 0.055);
+}
+
+* { box-sizing: border-box; }
+
+html { min-width: 320px; scroll-behavior: smooth; }
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--canvas);
+}
+
+button, input, select { font: inherit; }
+button, a, select { -webkit-tap-highlight-color: transparent; }
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+[tabindex='-1']:focus-visible {
+  outline: 3px solid #d59d46;
+  outline-offset: 3px;
+}
+
+a { color: inherit; }
+
+h1, h2, h3, p { margin-top: 0; }
+
+h1, h2, h3 {
+  color: var(--ink);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+}
+
+::selection { color: #fff; background: var(--forest); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

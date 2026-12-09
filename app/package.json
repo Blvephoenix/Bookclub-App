@@ -1,0 +1,49 @@
+{
+  "name": "book-club-platform",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "preview": "vite preview",
+    "functions:build": "npm --prefix functions run build",
+    "firebase:emulators": "npm run functions:build && npx --yes firebase-tools@15.37.0 emulators:start --project demo-book-club-local --only auth,firestore,functions",
+    "firebase:emulators:check": "npm run functions:build && npx --yes firebase-tools@15.37.0 emulators:exec --project demo-book-club-local --only auth,firestore,functions \"node scripts/check-emulators.mjs\"",
+    "firebase:rules:test": "npx --yes firebase-tools@15.37.0 emulators:exec --project demo-book-club-local --only firestore \"npx vitest run --config vitest.rules.config.ts rules-tests/firestore.rules.test.ts\"",
+    "deploy:hosting": "node scripts/deploy.mjs hosting",
+    "deploy:firestore": "node scripts/deploy.mjs firestore",
+    "deploy:functions": "node scripts/deploy.mjs functions",
+    "deploy:all": "node scripts/deploy.mjs all"
+  },
+  "dependencies": {
+    "firebase": "^13.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
+    "@types/jest-axe": "^3.5.9",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "jest-axe": "^11.0.0",
+    "jsdom": "^31.0.1",
+    "oxlint": "^1.94.0",
+    "playwright-core": "^1.65.2",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "1.14.7"
+  }
+}
