@@ -1,4 +1,4 @@
-# Book Club Companion (working name)
+# LitSync
 
 A responsive React + TypeScript web app for private, multi-club communities. Without emulator configuration it runs a clearly labeled, in-memory preview. With the local Firebase emulators enabled, Google-provider sign-in, club creation/joining, invitations, club switching, member profiles, events, shared books, reading history, and recommendations use emulator data.
 

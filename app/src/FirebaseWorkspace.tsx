@@ -79,8 +79,8 @@ function FullPageMessage({ title, detail }: { title: string; detail?: string }) 
 function Brand() {
   return (
     <div className="auth-brand">
-      <span className="brand-mark" aria-hidden="true">b</span>
-      <span className="brand-name">Book Club<span>Companion</span></span>
+      <span className="brand-mark" aria-hidden="true">L</span>
+      <span className="brand-name">Lit<span>Sync</span></span>
     </div>
   )
 }

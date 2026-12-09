@@ -21,6 +21,7 @@ describe('app shell', () => {
   it('labels the sample workspace as preview content', () => {
     renderApp()
 
+    expect(screen.getByRole('link', { name: 'LitSync home' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Preview mode')
     expect(screen.getByText(/nothing is saved yet/i)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /good stories are better together/i })).toBeInTheDocument()

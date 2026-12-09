@@ -52,9 +52,9 @@ export function PreviewApp() {
 
       <div className="workspace">
         <aside className="sidebar" aria-label="Club navigation">
-          <Link className="brand" to="/home" aria-label="Book Club Companion home">
-            <span className="brand-mark" aria-hidden="true">b</span>
-            <span className="brand-name">Book Club<span>Companion</span></span>
+          <Link className="brand" to="/home" aria-label="LitSync home">
+            <span className="brand-mark" aria-hidden="true">L</span>
+            <span className="brand-name">Lit<span>Sync</span></span>
           </Link>
 
           <div className="club-picker">
@@ -101,8 +101,8 @@ export function PreviewApp() {
         <div className="main-column">
           <header className="topbar">
             <div className="mobile-brand" aria-hidden="true">
-              <span className="brand-mark">b</span>
-              <span>Book Club Companion</span>
+              <span className="brand-mark">L</span>
+              <span>LitSync</span>
             </div>
             <div className="breadcrumb">
               <span>Preview workspace</span>
