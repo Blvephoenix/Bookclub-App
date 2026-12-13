@@ -1,0 +1,181 @@
+/*
+ * Gatherings (events). Everything here is either prefixed `ev-` / `rsvp-` or
+ * scoped under `.gatherings`, so it cannot affect other pages.
+ * Sizes: body text is at least 13px and anything you tap is at least 40px tall.
+ */
+
+/* ---- Readability overrides for shared classes, inside gatherings pages only ---- */
+.gatherings { font-size: 15px; line-height: 1.55; }
+.gatherings .eyebrow { font-size: 13px; letter-spacing: .12em; }
+.gatherings .page-intro { font-size: 15px; }
+.gatherings .button { min-height: 44px; font-size: 14px; }
+.gatherings .chip { font-size: 13px; }
+.gatherings .field-help { margin: 0 0 6px; color: var(--ink-soft); font-size: 13px; }
+.gatherings textarea:focus-visible { outline: 3px solid #d59d46; outline-offset: 3px; }
+
+/* ---- Small shared pieces ---- */
+.ev-card { min-width: 0; padding: clamp(18px, 4vw, 28px); border: 1px solid var(--line); border-radius: 13px; background: var(--paper); box-shadow: var(--shadow); }
+.ev-card > h2, .ev-card-heading h2 { margin: 0; font-size: 22px; }
+.ev-card > h2 { margin-bottom: 8px; }
+.ev-card-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin-bottom: 12px; }
+.ev-card-heading .button { align-self: center; }
+.ev-summary { margin: 0; color: var(--forest); font-size: 14px; font-weight: 600; }
+.ev-muted { margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 1.55; }
+.ev-muted .icon, .ev-success .icon, .ev-notice .icon { color: #3f7a56; }
+.ev-error { margin: 0; padding: 10px 12px; border-radius: 8px; color: #8f3327; background: #fbeeea; font-size: 14px; line-height: 1.5; }
+.ev-success { margin: 10px 0 0; color: #2f6243; font-size: 14px; }
+.ev-notice { margin: 0; padding: 10px 12px; border-radius: 8px; color: #4b3a72; background: #f3edfb; font-size: 14px; line-height: 1.5; }
+.ev-notice .icon { color: inherit; }
+.ev-optional { color: var(--muted); font-size: 13px; font-weight: 400; }
+.ev-label { display: block; color: var(--ink-soft); font-size: 13px; font-weight: 600; }
+.ev-count { color: var(--muted); font-family: 'Segoe UI', Arial, sans-serif; font-size: 14px; }
+.ev-prose { margin: 0; color: var(--ink); font-size: 15px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ev-pre { white-space: pre-wrap; }
+.ev-inline-link { color: var(--forest); font-weight: 600; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.ev-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ev-back { display: inline-flex; min-height: 40px; align-items: center; gap: 8px; justify-self: start; color: var(--forest); font-size: 14px; font-weight: 600; text-decoration: none; }
+.ev-back:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ev-privacy { display: flex; align-items: flex-start; gap: 7px; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.ev-privacy .icon { margin-top: 2px; }
+.ev-avatar { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 50%; object-fit: cover; color: #4d6858; background: var(--sage); font-family: Georgia, serif; font-size: 16px; }
+
+/* ---- Reply buttons (also used on Home through NextEventRsvp) ---- */
+.rsvp-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rsvp-button { display: inline-flex; min-width: 0; min-height: 48px; align-items: center; justify-content: center; gap: 6px; padding: 6px 8px; border: 2px solid #cfdacb; border-radius: 10px; color: #2f5241; background: #fff; font: inherit; font-size: 15px; font-weight: 600; line-height: 1.2; text-align: center; cursor: pointer; transition: background .16s ease, border-color .16s ease; }
+.rsvp-button:hover:not(:disabled):not(.is-selected) { border-color: var(--forest); background: #f3f7f0; }
+.rsvp-button:disabled { opacity: .55; cursor: not-allowed; }
+.rsvp-button.is-selected { border-color: var(--forest); color: #fffdf8; background: var(--forest); }
+.rsvp-button-maybe.is-selected { border-color: #5a4587; background: #5a4587; }
+.rsvp-button-no.is-selected { border-color: #8f4a40; background: #8f4a40; }
+.rsvp-button.is-selected:hover:not(:disabled) { filter: brightness(.94); }
+.rsvp-buttons.is-compact .rsvp-button { min-height: 42px; font-size: 14px; }
+.rsvp-compact { display: grid; gap: 8px; min-width: 0; }
+.rsvp-compact-label { margin: 0; color: var(--ink); font-size: 14px; font-weight: 600; }
+.rsvp-compact-status { min-height: 1.5em; margin: 0; color: var(--ink-soft); font-size: 13px; line-height: 1.5; }
+.ev-rsvp-status { margin-top: 10px; }
+.ev-card .rsvp-buttons { margin-top: 12px; }
+
+/* ---- "I'm bringing…" ---- */
+.ev-bringing { display: grid; gap: 6px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ev-bringing label { color: var(--ink); font-size: 15px; font-weight: 600; }
+.ev-bringing-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ev-bringing-row input { min-width: 0; min-height: 46px; flex: 1 1 200px; padding: 0 12px; border: 1px solid #cfd8cb; border-radius: 8px; color: var(--ink); background: #fff; font-size: 16px; }
+.ev-bringing-row .button { flex: 0 0 auto; }
+
+/* ---- Who's coming ---- */
+.ev-who-group { margin-top: 14px; }
+.ev-who-group h3 { margin: 0 0 8px; font-size: 17px; }
+.ev-people { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ev-people li { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.ev-person-text { min-width: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.ev-person-name { font-weight: 600; }
+.ev-you { color: var(--muted); font-weight: 400; }
+.ev-person-bringing { color: var(--ink-soft); }
+.ev-waiting { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink-soft); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.ev-waiting-label { font-weight: 600; }
+
+/* ---- List page ---- */
+.ev-tabs { display: flex; width: fit-content; max-width: 100%; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: #eff1ea; }
+.ev-tabs button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 7px; color: #5d6b61; background: transparent; font-size: 14px; cursor: pointer; }
+.ev-tabs button.is-active { color: var(--forest); background: var(--paper); box-shadow: 0 1px 4px rgba(36, 58, 43, .12); font-weight: 700; }
+.ev-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.ev-list-card { position: relative; display: flex; min-width: 0; align-items: flex-start; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: var(--shadow); transition: border-color .16s ease; }
+.ev-list-card:hover { border-color: #c5d2c1; }
+.ev-list-card:focus-within { border-color: var(--forest); }
+.ev-list-card.is-cancelled { background: #f6f6f2; box-shadow: none; }
+.ev-list-card.is-cancelled .ev-date-tile, .ev-list-card.is-cancelled .ev-list-copy > p { opacity: .72; }
+.ev-list-card.is-cancelled h2 { color: var(--ink-soft); text-decoration: line-through; text-decoration-thickness: 1px; }
+.ev-date-tile { display: flex; width: 58px; flex: 0 0 auto; flex-direction: column; align-items: center; padding: 8px 0; border-radius: 10px; color: #55705a; background: #eef2e9; }
+.ev-date-tile span { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.ev-date-tile strong { color: var(--forest); font-family: Georgia, serif; font-size: 26px; font-weight: 400; line-height: 1.1; }
+.ev-list-copy { display: grid; min-width: 0; flex: 1; gap: 5px; }
+.ev-list-copy h2 { margin: 0 0 2px; font-size: 20px; line-height: 1.25; overflow-wrap: anywhere; }
+.ev-list-copy > p { display: flex; align-items: flex-start; gap: 7px; margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.ev-list-copy > p .icon { margin-top: 2px; color: #7c917f; }
+.ev-list-copy > p span { min-width: 0; }
+.ev-card-link { color: inherit; text-decoration: none; }
+.ev-card-link::after { position: absolute; inset: 0; border-radius: 12px; content: ''; }
+.ev-card-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ev-card-link:focus-visible { outline: none; }
+.ev-card-link:focus-visible::after { outline: 3px solid #d59d46; outline-offset: 3px; }
+.ev-card-chips { margin-top: 5px; }
+.ev-chip-going { color: #fffdf8; background: var(--forest); }
+.ev-card-arrow { align-self: center; color: #9aa89b; }
+.ev-empty { display: flex; min-height: 240px; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.ev-empty h2 { margin: 0 0 8px; font-size: 23px; }
+.ev-empty p { max-width: 420px; margin: 0 0 16px; color: var(--ink-soft); font-size: 15px; }
+.ev-empty-icon { display: grid; width: 56px; height: 56px; margin-bottom: 14px; place-items: center; border-radius: 50%; color: #a4844a; background: #f7f0df; }
+
+/* ---- Gathering page ---- */
+.ev-detail h1 { margin: 6px 0 18px; font-size: clamp(28px, 6vw, 40px); overflow-wrap: anywhere; }
+.ev-detail.is-cancelled h1 { color: var(--ink-soft); }
+.ev-detail.is-cancelled .ev-facts { opacity: .7; }
+.ev-cancelled-banner { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; padding: 10px 12px; border-radius: 8px; color: #8f3327; background: #fbeeea; font-size: 15px; font-weight: 600; }
+.ev-facts { display: grid; gap: 12px; margin: 0; padding: 16px; border-radius: 10px; background: #eff4ec; }
+.ev-facts > div { display: flex; min-width: 0; align-items: flex-start; gap: 12px; }
+.ev-facts dt { flex: 0 0 auto; margin-top: 1px; color: var(--forest); }
+.ev-facts dd { display: grid; min-width: 0; gap: 3px; margin: 0; color: #4d6253; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.ev-facts dd strong { color: var(--ink); font-size: 16px; }
+.ev-book { display: flex; min-width: 0; min-height: 44px; align-items: center; gap: 14px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: #fff; text-decoration: none; }
+.ev-book:hover { border-color: #c5d2c1; background: #fbfcf8; }
+.ev-book > .icon { color: #9aa89b; }
+.ev-book-cover { width: 44px; height: 62px; flex: 0 0 auto; border-radius: 3px 5px 5px 3px; object-fit: cover; box-shadow: 3px 4px 8px rgba(38, 59, 50, .13); }
+.ev-book-cover-empty { display: grid; place-items: center; color: #f6f0db; background: #55705a; }
+.ev-book-text { display: grid; min-width: 0; flex: 1; gap: 2px; overflow-wrap: anywhere; }
+.ev-book-title { font-family: Georgia, serif; font-size: 18px; line-height: 1.3; }
+.ev-book-author { color: var(--ink-soft); font-size: 14px; }
+.ev-note { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ev-note h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 19px; }
+.ev-note h2 .icon { color: #a4844a; }
+.ev-calendar { display: grid; gap: 8px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+.ev-calendar-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.ev-detail > .ev-error { margin-top: 14px; }
+.ev-organizer { background: #fbfbf7; box-shadow: none; }
+.ev-organizer > h2 { margin-bottom: 12px; font-size: 18px; }
+.ev-organizer .ev-error { margin-top: 12px; }
+.gatherings .button.ev-delete { margin-left: auto; border-color: #e6cfc8; color: #8f3327; background: #fbeeea; }
+.gatherings .button.ev-delete:hover:not(:disabled) { background: #f6e0da; }
+
+/* ---- Recap ---- */
+.ev-recap-editor { display: grid; gap: 8px; }
+.ev-recap-editor label { color: var(--ink); font-size: 15px; font-weight: 600; }
+.ev-recap-editor textarea { width: 100%; min-height: 96px; padding: 11px 12px; resize: vertical; border: 1px solid #cfd8cb; border-radius: 8px; color: var(--ink); background: #fff; font: inherit; font-size: 16px; line-height: 1.5; }
+.ev-recap-editor .ev-actions { margin-top: 4px; }
+.ev-recap-ai { display: grid; gap: 8px; margin-top: 16px; padding: 16px; border: 1px solid #e3d9f2; border-radius: 12px; background: #faf7fe; }
+.ev-recap-ai h3 { margin: 0; font-size: 18px; }
+.gatherings .ai-assist-hint, .gatherings .ai-assist-footnote { font-size: 13px; }
+.ev-card > .ev-prose + .ev-success { margin-top: 12px; }
+
+/* ---- Editor ---- */
+.gatherings .ev-form { gap: 18px; padding: clamp(16px, 4vw, 26px); border: 1px solid var(--line); border-radius: 13px; background: var(--paper); box-shadow: var(--shadow); }
+.ev-form fieldset { display: grid; min-width: 0; gap: 8px; margin: 0; padding: 0 0 18px; border: 0; border-bottom: 1px solid var(--line); }
+.ev-form legend { margin-bottom: 10px; padding: 0; color: var(--ink); font-family: Georgia, 'Times New Roman', serif; font-size: 21px; }
+.gatherings .ev-form label { display: block; margin-top: 6px; color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: normal; text-transform: none; }
+.gatherings .ev-form input, .gatherings .ev-form select, .gatherings .ev-form textarea { width: 100%; max-width: 100%; min-width: 0; min-height: 46px; border-color: #cfd8cb; font-size: 16px; }
+.gatherings .ev-form textarea { min-height: 70px; line-height: 1.5; }
+.ev-form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ev-form-pair > div { display: grid; min-width: 0; gap: 8px; }
+.gatherings .ev-timezone { display: flex; align-items: flex-start; gap: 7px; margin-top: 4px; }
+.ev-timezone .icon { margin-top: 2px; }
+.gatherings .ev-form .button { justify-self: auto; }
+
+@media (max-width: 600px) {
+  .ev-form-pair { grid-template-columns: minmax(0, 1fr); }
+  .ev-list-card { gap: 11px; padding: 14px 12px; }
+  .ev-date-tile { width: 50px; }
+  .ev-date-tile strong { font-size: 23px; }
+  .ev-card-arrow { display: none; }
+  .gatherings .button.ev-delete { margin-left: 0; }
+  .gatherings .page-header .button { width: 100%; }
+}
+
+@media (max-width: 400px) {
+  .rsvp-buttons { gap: 6px; }
+  .rsvp-button { padding: 6px 4px; font-size: 14px; }
+  .rsvp-buttons.is-compact .rsvp-button { font-size: 13px; }
+  .ev-calendar-actions .button, .ev-organizer .ev-actions .button { flex: 1 1 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rsvp-button, .ev-list-card { transition: none; }
+}

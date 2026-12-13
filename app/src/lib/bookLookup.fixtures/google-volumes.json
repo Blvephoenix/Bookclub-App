@@ -1,0 +1,43 @@
+{
+  "kind": "books#volumes",
+  "totalItems": 3,
+  "items": [
+    {
+      "id": "vol-1",
+      "volumeInfo": {
+        "title": "The Garden Between",
+        "subtitle": "A Synthetic Novel",
+        "authors": ["Ada Example", "Ben Example"],
+        "publisher": "Fixture Press",
+        "publishedDate": "2021",
+        "description": "Synthetic fixture description used only by automated tests.",
+        "industryIdentifiers": [
+          { "type": "ISBN_13", "identifier": "9780306406157" },
+          { "type": "ISBN_10", "identifier": "0306406152" }
+        ],
+        "pageCount": 320,
+        "categories": ["Fiction"],
+        "language": "en",
+        "imageLinks": {
+          "smallThumbnail": "http://books.example.test/garden-small.jpg",
+          "thumbnail": "http://books.example.test/garden.jpg"
+        }
+      }
+    },
+    {
+      "id": "vol-missing-author",
+      "volumeInfo": {
+        "title": "A Book With No Listed Author",
+        "publishedDate": "1999"
+      }
+    },
+    {
+      "id": "vol-2",
+      "volumeInfo": {
+        "title": "Second Synthetic Title",
+        "authors": ["Cy Example"],
+        "publishedDate": "2018-05-01"
+      }
+    }
+  ]
+}

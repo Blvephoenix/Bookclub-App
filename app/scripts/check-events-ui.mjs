@@ -19,7 +19,12 @@ try {
   }
   if (!ready) throw new Error('Vite did not become ready.')
 
-  browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--no-sandbox'] })
+  // Uses Playwright's own browser unless CHROME_PATH points at a Chrome/Chromium install.
+  browser = await chromium.launch({
+    ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
+    headless: true,
+    args: ['--no-sandbox'],
+  })
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   page.on('dialog', (dialog) => void dialog.accept())
   await page.goto(`http://127.0.0.1:${port}/`)
@@ -43,40 +48,105 @@ try {
   await page.getByRole('button', { name: 'Create private club' }).click()
   await page.getByRole('heading', { name: /welcome to event lifecycle club/i }).waitFor({ timeout: 30000 })
 
-  await page.getByRole('link', { name: 'Events', exact: true }).click()
+  // In-app confirmation dialogs (useConfirm). Falls back to the native dialog handler above.
+  async function confirmWith(label) {
+    await page.getByRole('dialog').getByRole('button', { name: label }).click({ timeout: 4000 }).catch(() => undefined)
+  }
+
+  // --- Plan a gathering -----------------------------------------------------
+  await page.getByRole('link', { name: /^(events|gatherings)$/i }).first().click()
+  await page.getByRole('heading', { name: 'Gatherings', exact: true }).waitFor({ timeout: 15000 })
   await page.getByRole('link', { name: /plan a gathering/i }).first().click()
-  await page.getByLabel('Event title').fill('Synthetic discussion night')
+  await page.getByLabel('Name of the gathering').fill('Synthetic discussion night')
   await page.getByLabel('Starts').fill('2027-01-16T15:00')
-  await page.getByLabel('Ends').fill('2027-01-16T16:30')
-  await page.getByLabel('Venue name').fill('Synthetic reading room')
-  await page.getByLabel('Venue address or meetup details').fill('Private synthetic location')
-  await page.getByLabel('Notes').fill('Synthetic event note')
-  await page.getByRole('button', { name: 'Create event' }).click()
+  await page.getByLabel(/^Ends/).fill('2027-01-16T16:30')
+  await page.getByText(/Time zone:/).waitFor()
+  await page.getByLabel(/^Venue/).fill('Synthetic reading room')
+  await page.getByLabel(/^Address or directions/).fill('Private synthetic location')
+  await page.getByLabel(/^What to bring/).fill('A synthetic snack to share')
+  await page.getByLabel(/^Anything else to know/).fill('Synthetic event note')
+
+  // Host: the only member is suggested and preselected; "No host yet" is offered.
+  const hostSelect = page.getByLabel('Host')
+  await page.getByText(/^Suggested: /).waitFor({ timeout: 15000 })
+  const hostOptions = await hostSelect.locator('option').allInnerTexts()
+  if (!hostOptions.includes('No host yet')) throw new Error('The Host list is missing the "No host yet" choice.')
+  if (!(await hostSelect.inputValue())) throw new Error('The suggested host was not preselected on a new gathering.')
+  await page.getByLabel(/^Book we’re discussing/).waitFor()
+
+  await page.getByRole('button', { name: 'Save gathering' }).click()
   await page.getByRole('heading', { name: 'Synthetic discussion night' }).waitFor({ timeout: 30000 })
   await page.getByText('Private synthetic location').waitFor()
+  await page.getByText('A synthetic snack to share').waitFor()
+  await page.getByText(/^Hosted by /).first().waitFor()
 
-  await page.getByRole('link', { name: 'Home', exact: true }).click()
-  await page.getByRole('heading', { name: 'Next gathering' }).waitFor()
-  await page.getByText('Synthetic discussion night').waitFor()
-  await page.getByRole('link', { name: 'See details' }).click()
+  // --- Add to calendar ------------------------------------------------------
+  const googleLink = page.getByRole('link', { name: /google calendar/i })
+  const googleHref = (await googleLink.getAttribute('href')) ?? ''
+  if (!googleHref.startsWith('https://calendar.google.com/calendar/render?action=TEMPLATE') || !googleHref.includes('dates=')) {
+    throw new Error(`Unexpected Google Calendar link: ${googleHref}`)
+  }
+  const downloadPromise = page.waitForEvent('download', { timeout: 15000 })
+  await page.getByRole('button', { name: 'Add to calendar' }).click()
+  const download = await downloadPromise
+  if (download.suggestedFilename() !== 'Synthetic discussion night.ics') {
+    throw new Error(`Unexpected calendar file name: ${download.suggestedFilename()}`)
+  }
+
+  // --- Reply (RSVP) and bring-a-dish -----------------------------------------
+  const going = page.getByRole('button', { name: 'Going', exact: true })
+  const maybe = page.getByRole('button', { name: 'Maybe', exact: true })
+  const cannot = page.getByRole('button', { name: 'Can’t make it', exact: true })
+  await going.click()
+  await page.getByText('Your reply is saved: Going.').waitFor({ timeout: 15000 })
+  if ((await going.getAttribute('aria-pressed')) !== 'true') throw new Error('"Going" was not marked as the chosen reply.')
+  await page.getByText('1 going', { exact: true }).waitFor()
+  await page.getByLabel(/I’m bringing/).fill('Synthetic lemon bars')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByText(/— Synthetic lemon bars/).first().waitFor({ timeout: 15000 })
+  await maybe.click()
+  await page.getByText('1 maybe', { exact: true }).waitFor({ timeout: 15000 })
+  await page.getByText(/— Synthetic lemon bars/).first().waitFor()
+  await cannot.click()
+  await page.getByText('1 can’t make it', { exact: true }).waitFor({ timeout: 15000 })
+  if (await page.getByText(/— Synthetic lemon bars/).count()) throw new Error('The dish stayed listed after replying "Can’t make it".')
+  await going.click()
+  await page.getByText('1 going', { exact: true }).waitFor({ timeout: 15000 })
+
+  // The list shows the going count and the member's own reply.
+  await page.getByRole('link', { name: /all gatherings/i }).click()
+  const card = page.getByRole('listitem').filter({ hasText: 'Synthetic discussion night' }).first()
+  await card.getByText('1 going').waitFor({ timeout: 15000 })
+  await card.getByText('You’re going').waitFor()
+  await card.getByText(/^Hosted by /).waitFor()
+  await card.getByRole('link', { name: 'Synthetic discussion night' }).click()
   await page.getByRole('heading', { name: 'Synthetic discussion night' }).waitFor()
 
-  await page.getByRole('link', { name: 'Edit event' }).click()
-  await page.getByLabel('Event title').fill('Updated synthetic discussion')
-  await page.getByLabel('Venue address or meetup details').fill('')
+  // --- Edit: rename, clear the address, remove the host -----------------------
+  await page.getByRole('link', { name: 'Edit gathering' }).click()
+  await page.getByLabel('Name of the gathering').fill('Updated synthetic discussion')
+  await page.getByLabel(/^Address or directions/).fill('')
+  await page.getByLabel('Host').selectOption({ label: 'No host yet' })
   await page.getByRole('button', { name: 'Save changes' }).click()
   await page.getByRole('heading', { name: 'Updated synthetic discussion' }).waitFor({ timeout: 30000 })
   if (await page.getByText('Private synthetic location', { exact: true }).count()) {
     throw new Error('Cleared event address remained visible after update.')
   }
+  if (await page.getByText(/^Hosted by /).count()) throw new Error('The host remained after choosing "No host yet".')
+  await page.getByText('1 going', { exact: true }).waitFor()
 
-  await page.getByRole('button', { name: 'Cancel event' }).click()
-  await page.getByText('Cancelled', { exact: true }).waitFor()
-  await page.getByRole('button', { name: 'Restore event' }).click()
+  // --- Cancel, restore, delete -------------------------------------------------
+  await page.getByRole('button', { name: 'Cancel gathering' }).click()
+  await confirmWith('Yes, cancel it')
+  await page.getByText('This gathering has been cancelled.').waitFor({ timeout: 15000 })
+  if (await page.getByRole('button', { name: 'Going', exact: true }).count()) throw new Error('Reply buttons are still shown on a cancelled gathering.')
+  await page.getByRole('button', { name: 'Restore gathering' }).click()
+  await page.getByRole('button', { name: 'Going', exact: true }).waitFor({ timeout: 15000 })
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await confirmWith('Delete for good')
   await page.getByRole('heading', { name: 'Gatherings', exact: true }).waitFor({ timeout: 15000 })
   await page.getByText('No gatherings planned yet.').waitFor()
-  console.log('Event UI check passed: create/edit/cancel/restore/delete, timezone conversion, and location-detail removal.')
+  console.log('Event UI check passed: plan (host suggestion, what to bring), add to calendar, RSVP + bring-a-dish, edit (clear address/host), cancel/restore/delete.')
 } finally {
   await browser?.close()
   server.kill('SIGTERM')

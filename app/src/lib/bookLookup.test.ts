@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createGoogleBooksLookup } from './bookLookup'
+import { createGoogleBooksLookup, createOpenLibraryLookup, isbnFromQuery } from './bookLookup'
+import openLibraryFixture from './bookLookup.fixtures/open-library-search.json'
 import fixture from './bookLookup.fixtures/google-volumes.json'
 
 describe('Google Books lookup adapter', () => {
@@ -58,5 +59,60 @@ describe('Google Books lookup adapter', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe('Open Library lookup adapter', () => {
+  it('needs no API key and maps search results into form values', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => openLibraryFixture })
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const lookup = createOpenLibraryLookup({ endpoint: 'https://example.test/search.json', coversBase: 'https://covers.example.test/b/id' })
+      expect(lookup.isConfigured).toBe(true)
+      const results = await lookup.search('garden between')
+      expect(String(fetchMock.mock.calls[0]?.[0])).toContain('q=garden+between')
+      expect(results).toHaveLength(2)
+      expect(results[0]?.form).toMatchObject({
+        title: 'The Garden Between',
+        authors: 'Ada Example, Ben Example',
+        publishedDate: '2021',
+        pageCount: '320',
+        publisher: 'Fixture Press',
+        categories: 'Fiction, Friendship',
+        provider: 'openLibrary',
+        providerWorkId: '/works/OL100W',
+        coverURL: 'https://covers.example.test/b/id/12345-M.jpg',
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('searches by ISBN and keeps the ISBN on the result', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => openLibraryFixture })
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const lookup = createOpenLibraryLookup({ endpoint: 'https://example.test/search.json' })
+      const results = await lookup.search('978-0-306-40615-7')
+      expect(String(fetchMock.mock.calls[0]?.[0])).toContain('q=isbn%3A9780306406157')
+      expect(results[0]?.form.isbn13).toBe('9780306406157')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('suggests author names', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ docs: [{ name: 'Ada Example' }, { name: 'Ada Example' }, { name: 'Adam Sample' }, {}] }) }))
+    try {
+      const lookup = createOpenLibraryLookup({ authorsEndpoint: 'https://example.test/authors.json' })
+      await expect(lookup.searchAuthors('ada')).resolves.toEqual(['Ada Example', 'Adam Sample'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('recognizes ISBN-shaped queries', () => {
+    expect(isbnFromQuery('0-306-40615-2')).toBe('0306406152')
+    expect(isbnFromQuery('the 13 clocks')).toBe('')
   })
 })

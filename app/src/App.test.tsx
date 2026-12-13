@@ -80,6 +80,10 @@ describe('app shell', () => {
       signInWithGoogle,
       reauthenticateWithGoogle: vi.fn().mockResolvedValue(undefined),
       signOut: vi.fn().mockResolvedValue(undefined),
+      sendEmailLink: vi.fn().mockResolvedValue(true),
+      emailLinkState: 'none',
+      completeEmailLink: vi.fn().mockResolvedValue(undefined),
+      setDisplayName: vi.fn().mockResolvedValue(undefined),
     }
 
     render(

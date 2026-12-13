@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "demo-book-club-local"
+    "default": "demo-book-club-local",
+    "prod": "litsync-3705f"
   }
 }
