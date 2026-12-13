@@ -10,9 +10,9 @@ import { Icon } from '../ui/Icon'
 
 const PENDING_INVITE_KEY = 'litsync.pendingInvite'
 
-export function readInviteFromLocation(): string {
-  const fromHash = new URLSearchParams(window.location.hash.slice(1)).get('invite')
-  const fromQuery = new URLSearchParams(window.location.search).get('invite')
+export function readInviteFromLocation(location: { hash: string; search: string } = window.location): string {
+  const fromHash = new URLSearchParams(location.hash.slice(1)).get('invite')
+  const fromQuery = new URLSearchParams(location.search).get('invite')
   return fromHash ?? fromQuery ?? ''
 }
 
@@ -99,7 +99,7 @@ export function JoinClubForm({ session, onJoined }: { session: ReadyAuthSession;
   const navigate = useNavigate()
   const needsName = !session.user?.displayName
   const [yourName, setYourName] = useState('')
-  const [token, setToken] = useState(readInviteFromLocation)
+  const [token, setToken] = useState(() => readInviteFromLocation())
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const cameWithInvite = useState(() => Boolean(readInviteFromLocation()))[0]

@@ -87,7 +87,8 @@ function Brand() {
 }
 
 function SignInPage({ session }: { session: ReadyAuthSession }) {
-  const invite = useState(readInviteFromLocation)[0]
+  const routerLocation = useLocation()
+  const invite = useState(() => readInviteFromLocation(routerLocation) || readInviteFromLocation())[0]
   const [email, setEmail] = useState('')
   const [sending, setSending] = useState(false)
   const [sentTo, setSentTo] = useState<string | null>(null)
