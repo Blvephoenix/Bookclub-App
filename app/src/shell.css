@@ -259,3 +259,5 @@ textarea { font: inherit; }
 .skip-link:focus { transform: translateY(0); }
 .coming-soon { display: grid; gap: 6px; justify-items: start; margin-top: 10px; }
 .button:disabled { cursor: not-allowed; }
+@media (min-width: 861px) { .page-header .button, .welcome-row .button { white-space: nowrap; } }
+.auth-back { margin: 16px 0 0; text-align: center; font-size: 14px; }
