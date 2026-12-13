@@ -7,7 +7,6 @@
 #   STRIPE_PRICE_ID, OPENROUTER_MODEL                 -> Cloud Functions settings
 #   VITE_RECAPTCHA_SITE_KEY, VITE_GOOGLE_BOOKS_API_KEY,
 #   VITE_BOOKSHOP_AFFILIATE_ID, VITE_PRO_PRICE_LABEL  -> website build settings
-#   PUBLIC_FUNCTIONS_WITHOUT_IAM=1  -> see DEPLOYMENT.md, "If sign-in works but nothing loads"
 set -euo pipefail
 
 PROJECT_ID="${PROJECT_ID:-litsync-3705f}"
@@ -51,14 +50,31 @@ if [[ "${ONLY}" == *hosting* ]]; then
 fi
 
 echo "==> Deploying ${ONLY} to ${PROJECT_ID}"
-"${FIREBASE[@]}" deploy --only "${ONLY}" --project "${PROJECT_ID}" --non-interactive --force
+LOG="$(mktemp)"
+set +e
+"${FIREBASE[@]}" deploy --only "${ONLY}" --project "${PROJECT_ID}" --non-interactive --force 2>&1 | tee "${LOG}"
+STATUS="${PIPESTATUS[0]}"
+set -e
 
-if [[ "${ONLY}" == *functions* && "${PUBLIC_FUNCTIONS_WITHOUT_IAM:-}" == "1" ]]; then
-  echo "==> Letting the website reach the functions (organization blocks public access grants)"
-  for service in $(gcloud run services list --project="${PROJECT_ID}" --region="${REGION}" --format='value(metadata.name)'); do
+if [ "${STATUS}" -ne 0 ]; then
+  # Organizations that forbid granting access to "everyone" stop Firebase from
+  # making the functions reachable from the website. The functions themselves
+  # are deployed by then, so switch off Google's caller check on exactly those
+  # functions instead (each one still checks the signed-in user itself), then
+  # publish whatever the stopped deploy did not get to.
+  BLOCKED="$(sed -n 's/.*Failed to set invoker function \([A-Za-z0-9_]*\) in region.*/\1/p' "${LOG}" | sort -u)"
+  if [ -z "${BLOCKED}" ]; then exit "${STATUS}"; fi
+  echo "==> Making the functions reachable from the website"
+  for fn in ${BLOCKED}; do
+    service="$(printf '%s' "${fn}" | tr '[:upper:]' '[:lower:]')"
     gcloud run services update "${service}" --project="${PROJECT_ID}" --region="${REGION}" --no-invoker-iam-check --quiet >/dev/null
-    echo "    ${service}"
+    echo "    ${fn}"
   done
+  REST="$(printf '%s' "${ONLY}" | tr ',' '\n' | grep -v '^functions$' | paste -sd, -)"
+  if [ -n "${REST}" ]; then
+    echo "==> Deploying ${REST}"
+    "${FIREBASE[@]}" deploy --only "${REST}" --project "${PROJECT_ID}" --non-interactive --force
+  fi
 fi
 
 echo

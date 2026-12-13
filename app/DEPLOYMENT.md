@@ -131,14 +131,11 @@ Your organization restricts identity providers. An organization administrator
 needs to allow `https://token.actions.githubusercontent.com` for this project
 (policy `iam.workloadIdentityPoolProviders`).
 
-**Deploy fails with a message about `allUsers`, "public access" or
-`run.invoker`.** Your organization forbids granting public access, which the
-website needs in order to call the functions (each function still checks the
-signed-in user itself). Add a repository variable `PUBLIC_FUNCTIONS_WITHOUT_IAM`
-with the value `1` and run the Deploy workflow again.
-
-If that is refused as well, an organization administrator has to allow public
-Cloud Run services for this project.
+**Organizations that forbid "public access" grants.** This project's
+organization does, so the deploy handles it automatically: when Firebase is
+refused, the script switches off Google's caller check on the functions the
+website calls (`--no-invoker-iam-check`). Each function still checks the
+signed-in user itself. The scheduled reminder function is left private.
 
 **Sign-in works but the email link never arrives.** Check the spam folder, and
 that email-link sign-in is enabled (step 1.3 page, "Email/Password → Email

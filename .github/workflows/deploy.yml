@@ -62,5 +62,4 @@ jobs:
           VITE_GOOGLE_BOOKS_API_KEY: ${{ vars.VITE_GOOGLE_BOOKS_API_KEY }}
           VITE_BOOKSHOP_AFFILIATE_ID: ${{ vars.VITE_BOOKSHOP_AFFILIATE_ID }}
           VITE_PRO_PRICE_LABEL: ${{ vars.VITE_PRO_PRICE_LABEL }}
-          PUBLIC_FUNCTIONS_WITHOUT_IAM: ${{ vars.PUBLIC_FUNCTIONS_WITHOUT_IAM }}
         run: bash app/scripts/deploy-prod.sh
