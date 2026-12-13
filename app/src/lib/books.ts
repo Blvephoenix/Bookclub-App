@@ -276,3 +276,55 @@ export function dateToReadMonth(date: Date): string {
 export function formatReadMonth(date: Date): string {
   return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date)
 }
+
+/** The four-digit year from a stored publication date ("2021-05" -> "2021"), or ''. */
+export function bookYear(publishedDate: string | undefined): string {
+  return /\b(\d{4})\b/.exec(publishedDate ?? '')?.[1] ?? ''
+}
+
+/** "Author One, Author Two · 2021" — the short line shown under a title. */
+export function describeBookBrief(book: Pick<BookMetadata, 'authors' | 'publishedDate'>): string {
+  const details = [book.authors.join(', ')]
+  const year = bookYear(book.publishedDate)
+  if (year) details.push(year)
+  return details.filter(Boolean).join(' · ')
+}
+
+/** Up to three initials for a placeholder cover. */
+export function bookInitials(title: string): string {
+  return title.split(/\s+/).filter(Boolean).slice(0, 3).map((word) => word.charAt(0).toUpperCase()).join('') || 'BK'
+}
+
+export function sortBooksByTitle<Book extends Pick<BookMetadata, 'title'>>(books: Book[]): Book[] {
+  return [...books].sort((left, right) => left.title.localeCompare(right.title))
+}
+
+/**
+ * A preview of a half-typed or looked-up book that never throws, for showing
+ * a result row or confirmation card before the details are checked.
+ */
+export function previewBookForm(values: BookFormValues): BookMetadata {
+  try {
+    return normalizeBookForm(values)
+  } catch {
+    const authors = values.authors.split(/[,\n;]/).map((author) => author.trim()).filter(Boolean)
+    const coverURL = /^https?:\/\//.test(values.coverURL.trim()) ? values.coverURL.trim() : undefined
+    return {
+      title: values.title.trim() || 'Untitled book',
+      authors: authors.length > 0 ? authors : ['Unknown author'],
+      publishedDate: values.publishedDate.trim() || undefined,
+      coverURL,
+      provider: values.provider,
+    }
+  }
+}
+
+/** True when the form has everything needed to save (title, author, valid ISBNs…). */
+export function isBookFormComplete(values: BookFormValues): boolean {
+  try {
+    normalizeBookForm(values)
+    return true
+  } catch {
+    return false
+  }
+}
