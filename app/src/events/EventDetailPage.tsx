@@ -22,8 +22,8 @@ function BackLink() {
   return <Link className="ev-back" to="/events"><Icon name="arrowLeft" size={18} /> All gatherings</Link>
 }
 
-/** Edit / cancel / restore / delete, for organisers. */
-function OrganiserActions({ services, clubId, event }: { services: FirebaseServices; clubId: string; event: ClubEvent }) {
+/** Edit / cancel / restore / delete, for organizers. */
+function OrganizerActions({ services, clubId, event }: { services: FirebaseServices; clubId: string; event: ClubEvent }) {
   const navigate = useNavigate()
   const confirm = useConfirm()
   const [busy, setBusy] = useState(false)
@@ -67,8 +67,8 @@ function OrganiserActions({ services, clubId, event }: { services: FirebaseServi
   }
 
   return (
-    <section className="ev-card ev-organiser" aria-labelledby="organiser-heading">
-      <h2 id="organiser-heading">For organisers</h2>
+    <section className="ev-card ev-organizer" aria-labelledby="organizer-heading">
+      <h2 id="organizer-heading">For organizers</h2>
       <div className="ev-actions">
         <Link className="button button-outline" to={`/events/${event.id}/edit`}><Icon name="edit" size={17} /> Edit gathering</Link>
         {event.status === 'scheduled'
@@ -151,7 +151,7 @@ export function EventDetailPage({ services, club, currentUid }: PageProps) {
 
       {!cancelled && <EventReplies services={services} club={club} currentUid={currentUid} event={event} started={started} />}
       {!cancelled && started && (canManage || event.recap) && <EventRecap key={event.id} services={services} clubId={club.clubId} event={event} canManage={canManage} />}
-      {canManage && <OrganiserActions services={services} clubId={club.clubId} event={event} />}
+      {canManage && <OrganizerActions services={services} clubId={club.clubId} event={event} />}
       <p className="ev-privacy"><Icon name="lock" size={15} /> Only members of {club.clubName} can see this gathering.</p>
     </div>
   )

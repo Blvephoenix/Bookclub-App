@@ -40,7 +40,7 @@ textarea { font: inherit; }
 
 /* ---------- Sidebar and top bar ---------- */
 .workspace { min-height: 100vh; }
-.sidebar { height: 100vh; min-height: 0; padding: 24px 16px 16px; }
+.sidebar { position: sticky; top: 0; align-self: start; height: 100vh; min-height: 0; padding: 24px 16px 16px; }
 .connected-banner + .workspace .sidebar { height: calc(100vh - 35px); }
 .brand-link { text-decoration: none; }
 .sidebar .auth-brand { margin: 0 0 22px; }
@@ -255,3 +255,5 @@ textarea { font: inherit; }
   .button-row .button { flex: 1 1 auto; }
   .review-stat strong { font-size: 36px; }
 }
+.skip-link { transform: translateY(-300%); }
+.skip-link:focus { transform: translateY(0); }

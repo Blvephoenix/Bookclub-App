@@ -99,7 +99,7 @@ export function EventsPage({ services, club, currentUid }: PageProps) {
           <span className="ev-empty-icon" aria-hidden="true"><Icon name="calendar" size={26} /></span>
           <h2>{view === 'upcoming' ? 'No gatherings planned yet.' : 'No past gatherings yet.'}</h2>
           <p>{view === 'upcoming'
-            ? canManage ? 'Pick a day and a place for your next get-together.' : 'When your organisers plan the next get-together, it will show up here.'
+            ? canManage ? 'Pick a day and a place for your next get-together.' : 'When your organizers plan the next get-together, it will show up here.'
             : 'After a gathering has happened you’ll find it here, along with a recap if one was written.'}</p>
           {view === 'upcoming' && canManage && <Link className="button button-primary" to="/events/new"><Icon name="plus" size={18} /> Plan a gathering</Link>}
         </section>

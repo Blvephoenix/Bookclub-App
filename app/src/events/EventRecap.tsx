@@ -10,7 +10,7 @@ import { eventRecapPayload } from './payloads'
 const MIN_NOTES_LENGTH = 20
 const MAX_NOTES_LENGTH = 4000
 
-/** "What happened": everyone can read a saved recap; organisers can write one (with optional AI help). */
+/** "What happened": everyone can read a saved recap; organizers can write one (with optional AI help). */
 export function EventRecap({ services, clubId, event, canManage }: {
   services: FirebaseServices
   clubId: string

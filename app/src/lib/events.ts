@@ -267,7 +267,7 @@ export type EventFields = {
   notes: string
 }
 
-/** Checks the form and throws an Error with a message the organiser can act on. */
+/** Checks the form and throws an Error with a message the organizer can act on. */
 export function normalizeEventForm(values: EventFormValues): EventFields {
   const title = values.title.trim()
   if (!title) throw new Error('Please give the gathering a name.')

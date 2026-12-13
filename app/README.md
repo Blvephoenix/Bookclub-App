@@ -1,5 +1,23 @@
 # LitSync
 
+A private home for a book club: who's in it, what they like, what you're reading and when you meet.
+
+## What's in the app
+
+- **Members and gift ideas** – each member's birthday (no year), favorite treats, drinks, shops, wish list and things to avoid, plus reading tastes. Birthdays coming up appear on Home.
+- **Gift exchange** – Secret Santa sign-up and a one-tap draw; each person can see only their own match.
+- **Gatherings** – RSVP, "I'm bringing…", host suggestions, add-to-calendar, a recap afterwards, optional email reminders.
+- **Books** – live book and author search (Open Library, free; ISBN works too), current read, ratings and one-line reviews, voting on the next book, year in review.
+- **AI helpers** (optional, via OpenRouter) – gift ideas, discussion questions, next-book picks, quick profile setup, meeting recap. Metered per club.
+- **Club tools** – shareable invite link, co-organizers, plain email-link or Google sign-in, phone-friendly layout.
+- **Plans** (optional, via Stripe) – the club, not each member, subscribes. Until Stripe is connected everything is included.
+
+Going live: see [DEPLOYMENT.md](DEPLOYMENT.md). Keys for OpenRouter and Stripe live only in Google Secret Manager.
+
+---
+
+# LitSync
+
 A responsive React + TypeScript web app for private, multi-club communities. Without emulator configuration it runs a clearly labeled, in-memory preview. With the local Firebase emulators enabled, Google-provider sign-in, club creation/joining, invitations, club switching, member profiles, events, shared books, reading history, and recommendations use emulator data.
 
 ## Run locally

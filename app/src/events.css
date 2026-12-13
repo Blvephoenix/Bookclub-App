@@ -42,7 +42,7 @@
 /* ---- Reply buttons (also used on Home through NextEventRsvp) ---- */
 .rsvp-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .rsvp-button { display: inline-flex; min-width: 0; min-height: 48px; align-items: center; justify-content: center; gap: 6px; padding: 6px 8px; border: 2px solid #cfdacb; border-radius: 10px; color: #2f5241; background: #fff; font: inherit; font-size: 15px; font-weight: 600; line-height: 1.2; text-align: center; cursor: pointer; transition: background .16s ease, border-color .16s ease; }
-.rsvp-button:hover:not(:disabled) { border-color: var(--forest); background: #f3f7f0; }
+.rsvp-button:hover:not(:disabled):not(.is-selected) { border-color: var(--forest); background: #f3f7f0; }
 .rsvp-button:disabled { opacity: .55; cursor: not-allowed; }
 .rsvp-button.is-selected { border-color: var(--forest); color: #fffdf8; background: var(--forest); }
 .rsvp-button-maybe.is-selected { border-color: #5a4587; background: #5a4587; }
@@ -130,9 +130,9 @@
 .ev-calendar { display: grid; gap: 8px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
 .ev-calendar-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .ev-detail > .ev-error { margin-top: 14px; }
-.ev-organiser { background: #fbfbf7; box-shadow: none; }
-.ev-organiser > h2 { margin-bottom: 12px; font-size: 18px; }
-.ev-organiser .ev-error { margin-top: 12px; }
+.ev-organizer { background: #fbfbf7; box-shadow: none; }
+.ev-organizer > h2 { margin-bottom: 12px; font-size: 18px; }
+.ev-organizer .ev-error { margin-top: 12px; }
 .gatherings .button.ev-delete { margin-left: auto; border-color: #e6cfc8; color: #8f3327; background: #fbeeea; }
 .gatherings .button.ev-delete:hover:not(:disabled) { background: #f6e0da; }
 
@@ -173,7 +173,7 @@
   .rsvp-buttons { gap: 6px; }
   .rsvp-button { padding: 6px 4px; font-size: 14px; }
   .rsvp-buttons.is-compact .rsvp-button { font-size: 13px; }
-  .ev-calendar-actions .button, .ev-organiser .ev-actions .button { flex: 1 1 100%; }
+  .ev-calendar-actions .button, .ev-organizer .ev-actions .button { flex: 1 1 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

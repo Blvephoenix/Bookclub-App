@@ -27,7 +27,7 @@ function Optional() {
  * The form itself. `existing` is the gathering being edited, or null for a new
  * one. Host and book start as "not chosen yet" (null) on a new gathering so
  * the suggested host and the club's current read can be filled in once loaded,
- * without overwriting anything the organiser has already picked.
+ * without overwriting anything the organizer has already picked.
  */
 function EventForm({ services, club, currentUid, existing, events }: PageProps & { existing: ClubEvent | null; events: ClubEvent[] | null }) {
   const navigate = useNavigate()
@@ -151,7 +151,7 @@ function EventForm({ services, club, currentUid, existing, events }: PageProps &
   )
 }
 
-/** Plan a new gathering, or edit an existing one (organisers only). */
+/** Plan a new gathering, or edit an existing one (organizers only). */
 export function EventEditorPage({ services, club, currentUid }: PageProps) {
   const { eventId } = useParams()
   const { events, error } = useClubEvents(services, club.clubId)
@@ -161,7 +161,7 @@ export function EventEditorPage({ services, club, currentUid }: PageProps) {
     return (
       <div className="page-stack narrow-page gatherings">
         <Link className="ev-back" to="/events"><Icon name="arrowLeft" size={18} /> All gatherings</Link>
-        <p className="ev-error" role="alert">Only the club’s organisers can plan or change gatherings.</p>
+        <p className="ev-error" role="alert">Only the club’s organizers can plan or change gatherings.</p>
       </div>
     )
   }
