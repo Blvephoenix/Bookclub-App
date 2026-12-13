@@ -37,9 +37,11 @@ if [[ "${ONLY}" == *functions* ]]; then
       echo "    created placeholder ${name}"
     fi
   done
-  : > "functions/.env.${PROJECT_ID}"
-  if [ -n "${STRIPE_PRICE_ID:-}" ]; then echo "STRIPE_PRICE_ID=${STRIPE_PRICE_ID}" >> "functions/.env.${PROJECT_ID}"; fi
-  if [ -n "${OPENROUTER_MODEL:-}" ]; then echo "OPENROUTER_MODEL=${OPENROUTER_MODEL}" >> "functions/.env.${PROJECT_ID}"; fi
+  # A non-interactive deploy needs an explicit value for every function setting.
+  {
+    echo "STRIPE_PRICE_ID=${STRIPE_PRICE_ID:-unset}"
+    echo "OPENROUTER_MODEL=${OPENROUTER_MODEL:-anthropic/claude-haiku-4.5}"
+  } > "functions/.env.${PROJECT_ID}"
 fi
 
 if [[ "${ONLY}" == *hosting* ]]; then
