@@ -1,4 +1,5 @@
 import { getApps, initializeApp, type FirebaseApp } from 'firebase/app'
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check'
 import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth'
 import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore'
 import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase/functions'
@@ -18,6 +19,8 @@ export type FirebaseClientEnv = {
   VITE_FIREBASE_APP_ID?: string
   VITE_FIREBASE_USE_EMULATORS?: string
   VITE_FIREBASE_EMULATOR_HOST?: string
+  /** reCAPTCHA v3 site key. When set (and not on emulators) App Check is turned on. */
+  VITE_RECAPTCHA_SITE_KEY?: string
 }
 
 // Ports match the `emulators` block in firebase.json.
@@ -51,6 +54,11 @@ export function getFirebaseServices(env: FirebaseClientEnv): FirebaseServices {
   }
 
   const app = getApps()[0] ?? initializeApp(config)
+  const appCheckKey = env.VITE_RECAPTCHA_SITE_KEY?.trim()
+  if (appCheckKey && !useEmulators) {
+    // App Check proves requests come from this site, which blocks scripted abuse.
+    initializeAppCheck(app, { provider: new ReCaptchaV3Provider(appCheckKey), isTokenAutoRefreshEnabled: true })
+  }
   const auth = getAuth(app)
   const firestore = getFirestore(app)
   const functions = getFunctions(app)
