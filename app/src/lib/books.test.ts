@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   bookCreatePayload,
+  bookInitials,
+  bookYear,
+  describeBookBrief,
+  isBookFormComplete,
+  previewBookForm,
+  sortBooksByTitle,
   bookFormFromBook,
   bookIdentityKeys,
   dateToReadMonth,
@@ -150,5 +156,42 @@ describe('reading months', () => {
   it('rejects malformed reading months', () => {
     expect(() => readMonthToDate('2026-13')).toThrow(/reading month/i)
     expect(() => readMonthToDate('January 2026')).toThrow(/reading month/i)
+  })
+})
+
+describe('display helpers', () => {
+  it('finds the year in a publication date', () => {
+    expect(bookYear('2021-05-01')).toBe('2021')
+    expect(bookYear('May 1999')).toBe('1999')
+    expect(bookYear(undefined)).toBe('')
+    expect(bookYear('unknown')).toBe('')
+  })
+
+  it('describes a book briefly without ISBN', () => {
+    expect(describeBookBrief(book({ authors: ['A One', 'B Two'], publishedDate: '2020-03', isbn13: '9780306406157' }))).toBe('A One, B Two · 2020')
+    expect(describeBookBrief(book())).toBe('Synthetic Author')
+  })
+
+  it('makes initials for a placeholder cover', () => {
+    expect(bookInitials('the garden between us')).toBe('TGB')
+    expect(bookInitials('  ')).toBe('BK')
+  })
+
+  it('sorts by title without changing the input', () => {
+    const input = [savedBook('b', { title: 'Zebra' }), savedBook('a', { title: 'Apple' })]
+    expect(sortBooksByTitle(input).map((entry) => entry.id)).toEqual(['a', 'b'])
+    expect(input[0].id).toBe('b')
+  })
+
+  it('previews an incomplete form without throwing', () => {
+    const preview = previewBookForm({ ...emptyBookForm('openLibrary'), title: ' ', coverURL: 'not a url', isbn13: '12' })
+    expect(preview).toEqual({ title: 'Untitled book', authors: ['Unknown author'], publishedDate: undefined, coverURL: undefined, provider: 'openLibrary' })
+    expect(previewBookForm({ ...emptyBookForm(), title: 'Real', authors: 'Ann Writer' }).title).toBe('Real')
+  })
+
+  it('knows when a form is ready to save', () => {
+    expect(isBookFormComplete(emptyBookForm())).toBe(false)
+    expect(isBookFormComplete({ ...emptyBookForm(), title: 'Real', authors: 'Ann Writer' })).toBe(true)
+    expect(isBookFormComplete({ ...emptyBookForm(), title: 'Real', authors: 'Ann Writer', isbn13: '123' })).toBe(false)
   })
 })
