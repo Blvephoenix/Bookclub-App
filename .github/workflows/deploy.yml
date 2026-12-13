@@ -3,7 +3,7 @@ name: Deploy
 # Deploys the website, database rules and Cloud Functions to Firebase.
 # Keyless: GitHub proves its identity to Google with a short-lived token
 # (Workload Identity Federation). No service-account key is stored anywhere.
-# One-time setup: see app/DEPLOYMENT.md (one command in Cloud Shell, one repository variable).
+# One-time setup: see app/DEPLOYMENT.md (one command in Cloud Shell).
 
 on:
   push:
@@ -42,8 +42,6 @@ jobs:
 
   deploy:
     needs: check
-    # Skipped (not failed) until the GCP_PROJECT_NUMBER repository variable is added.
-    if: vars.GCP_PROJECT_NUMBER != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +50,7 @@ jobs:
           node-version: 22
       - uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: projects/${{ vars.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/github-oidc
+          workload_identity_provider: projects/661591106099/locations/global/workloadIdentityPools/github/providers/github-oidc
           service_account: github-deployer@${{ vars.FIREBASE_PROJECT_ID || 'litsync-3705f' }}.iam.gserviceaccount.com
       - uses: google-github-actions/setup-gcloud@v2
       - name: Build and deploy
