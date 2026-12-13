@@ -40,8 +40,10 @@ function stringParam(param: { name: string; value: () => string }): string {
   }
 }
 
+/** The price ID, or '' when payments are not set up (empty or the placeholder `unset`). */
 export function stripePriceId(): string {
-  return stringParam(STRIPE_PRICE_ID)
+  const value = stringParam(STRIPE_PRICE_ID)
+  return value.toLowerCase() === 'unset' ? '' : value
 }
 
 export function openRouterModel(): string {
