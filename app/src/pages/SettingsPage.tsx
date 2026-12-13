@@ -333,10 +333,10 @@ function PlanSection({ services, club }: PageProps) {
       {!status.billingEnabled ? (
         <p className="settings-description">Everything is included for free while LitSync is in early access.</p>
       ) : status.plan === 'pro' ? (
-        <p className="settings-description">Your club has LitSync Plus{status.renewsAt ? ` — renews ${new Date(status.renewsAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}. Thank you for supporting the app!</p>
+        <p className="settings-description">Your club has LitSync Pro{status.renewsAt ? ` — renews ${new Date(status.renewsAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}. Thank you for supporting the app!</p>
       ) : (
         <>
-          <p className="settings-description">The free plan covers everything your club needs day to day. <strong>LitSync Plus</strong> ({PRICE_LABEL} for the whole club — members never pay) adds:</p>
+          <p className="settings-description">The free plan covers everything your club needs day to day. <strong>LitSync Pro</strong> ({PRICE_LABEL} for the whole club — members never pay) adds:</p>
           <ul className="plan-list">
             <li><Icon name="sparkles" size={16} /> 300 AI helper requests a month instead of 10</li>
             <li><Icon name="gift" size={16} /> Secret Santa name drawing</li>
@@ -348,7 +348,7 @@ function PlanSection({ services, club }: PageProps) {
       {status.billingEnabled && isOwner && (
         status.plan === 'pro'
           ? <button className="button button-outline" type="button" disabled={busy} onClick={() => void open('createBillingPortalSession')}>Manage billing</button>
-          : <button className="button button-primary" type="button" disabled={busy} onClick={() => void open('createCheckoutSession')}>{busy ? 'Opening…' : 'Upgrade to LitSync Plus'}</button>
+          : <button className="button button-primary" type="button" disabled={busy} onClick={() => void open('createCheckoutSession')}>{busy ? 'Opening…' : 'Upgrade to LitSync Pro'}</button>
       )}
       {status.billingEnabled && !isOwner && status.plan !== 'pro' && <p className="field-help">Only the club organizer can upgrade.</p>}
       {error && <p className="auth-error" role="alert">{error}</p>}

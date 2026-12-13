@@ -83,14 +83,14 @@ bash app/scripts/deploy-prod.sh functions
 
 The key lives only in Secret Manager and is used only by the `aiAssist`
 Cloud Function; it never reaches the website. Each club gets 10 AI requests a
-month on the free plan and 300 on Plus. The model defaults to
+month on the free plan and 300 on Pro. The model defaults to
 `anthropic/claude-haiku-4.5`; set the `OPENROUTER_MODEL` variable to change it.
 
 ### Paid plan (Stripe)
 
 Until Stripe is set up, every club has all features and nobody is charged.
 
-1. In Stripe create a product (for example "LitSync Plus") with a recurring
+1. In Stripe create a product (for example "LitSync Pro") with a recurring
    monthly price, and copy the price ID (`price_…`).
 2. Save the secret key: `bash app/scripts/set-secret.sh STRIPE_SECRET_KEY`
 3. Deploy with the price: `STRIPE_PRICE_ID=price_… bash app/scripts/deploy-prod.sh`

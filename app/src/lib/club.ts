@@ -132,8 +132,8 @@ export function friendlyError(cause: unknown, fallback: string): string {
     const message = 'message' in cause && typeof (cause as { message: unknown }).message === 'string' ? (cause as { message: string }).message : ''
     if (code.includes('permission-denied')) return 'You do not have permission to do that.'
     if (code.includes('unauthenticated')) return 'Please sign in again.'
+    if (code.startsWith('functions/') && message && !/^(internal|unavailable|deadline[- ]exceeded)$/i.test(message.trim())) return message
     if (code.includes('unavailable') || code.includes('deadline-exceeded')) return 'The connection dropped. Check your internet and try again.'
-    if (code.startsWith('functions/') && message && !/internal/i.test(message)) return message
     return fallback
   }
   return cause instanceof Error && cause.message ? cause.message : fallback
