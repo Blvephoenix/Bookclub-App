@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 # Build and deploy LitSync (website, database rules, Cloud Functions).
-# Works the same in Google Cloud Shell and in GitHub Actions; both are already
-# signed in to Google, so no key file is involved.
-#
-#   bash app/scripts/deploy-prod.sh            # everything
-#   bash app/scripts/deploy-prod.sh hosting    # just the website
+# Run by the "Deploy" GitHub Actions workflow on every merge to main. The
+# workflow signs in to Google with a short-lived token, so no key file exists.
 #
 # Optional settings (environment variables):
 #   STRIPE_PRICE_ID, OPENROUTER_MODEL                 -> Cloud Functions settings

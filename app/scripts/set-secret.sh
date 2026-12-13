@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Save or replace one secret without it ever appearing on screen or in history.
-# Run in Google Cloud Shell:
-#   bash app/scripts/set-secret.sh OPENROUTER_API_KEY
-#   bash app/scripts/set-secret.sh STRIPE_SECRET_KEY
-#   bash app/scripts/set-secret.sh STRIPE_WEBHOOK_SECRET
-# Then deploy again (bash app/scripts/deploy-prod.sh) so the functions pick it up.
+# Paste into Google Cloud Shell (no need to copy the repository):
+#
+#   bash <(curl -fsSL https://raw.githubusercontent.com/Blvephoenix/Bookclub-App/main/app/scripts/set-secret.sh) OPENROUTER_API_KEY
+#
+# Names: OPENROUTER_API_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET.
+# Then run the "Deploy" workflow in GitHub (Actions tab) so the functions pick it up.
 set -euo pipefail
 PROJECT_ID="${PROJECT_ID:-litsync-3705f}"
 NAME="${1:-}"
@@ -21,4 +22,4 @@ if gcloud secrets describe "${NAME}" --project="${PROJECT_ID}" >/dev/null 2>&1; 
 else
   printf '%s' "${VALUE}" | gcloud secrets create "${NAME}" --project="${PROJECT_ID}" --replication-policy=automatic --data-file=- >/dev/null
 fi
-echo "Saved. Run: bash app/scripts/deploy-prod.sh"
+echo "Saved. Now run the Deploy workflow in GitHub (Actions tab > Deploy > Run workflow)."

@@ -8,7 +8,9 @@
 #
 # Safe to run more than once; every step skips work that is already done.
 #
-#   bash app/scripts/cloud-shell-setup.sh
+# No need to copy the repository anywhere. Paste this one line:
+#
+#   bash <(curl -fsSL https://raw.githubusercontent.com/Blvephoenix/Bookclub-App/main/app/scripts/cloud-shell-setup.sh)
 #
 # Optional overrides: PROJECT_ID, GITHUB_REPO, FIRESTORE_LOCATION.
 set -euo pipefail
@@ -107,7 +109,7 @@ say "Secrets (stored in Secret Manager, never in the code or the website)"
 ensure_secret() {
   local name="$1" prompt="$2" value=""
   if gcloud secrets describe "${name}" >/dev/null 2>&1; then
-    note "${name} already exists (to change it: bash app/scripts/set-secret.sh ${name})."
+    note "${name} already exists (to change it, see DEPLOYMENT.md)."
     return
   fi
   if [ -t 0 ]; then
@@ -143,20 +145,18 @@ fi
 cat <<DONE
 
 ------------------------------------------------------------------------
-Setup finished.
+Setup finished. Two things left, both in the browser:
 
-1) One click that cannot be scripted. Open
+1) Firebase console, switch on Google sign-in:
    https://console.firebase.google.com/project/${PROJECT_ID}/authentication/providers
-   choose Google, switch it on, pick a support email, and save.
 
-2) Put the app online now, straight from this Cloud Shell:
-     bash app/scripts/deploy-prod.sh
+2) GitHub: Settings > Secrets and variables > Actions > Variables > New repository variable
+     Name:   GCP_PROJECT_NUMBER
+     Value:  ${PROJECT_NUMBER}
+   (It is an identifier, not a secret.)
+   https://github.com/${GITHUB_REPO}/settings/variables/actions
 
-3) Optional: automatic deploys whenever the main branch changes.
-   In GitHub open  Settings > Secrets and variables > Actions > Variables
-   and add these two repository variables (they are identifiers, not secrets):
-
-     GCP_WORKLOAD_IDENTITY_PROVIDER = projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${POOL_ID}/providers/${PROVIDER_ID}
-     GCP_SERVICE_ACCOUNT            = ${DEPLOYER}
+From then on every merge to main deploys automatically. To deploy right away,
+open the repository's Actions tab, choose "Deploy", and press "Run workflow".
 ------------------------------------------------------------------------
 DONE
