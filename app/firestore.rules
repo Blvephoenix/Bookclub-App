@@ -33,11 +33,39 @@ service cloud.firestore {
         || (data[field] is string && data[field].size() <= maxLength);
     }
 
+    function optionalList(data, field, maxItems) {
+      return !(field in data)
+        || (data[field] is list && data[field].size() <= maxItems);
+    }
+
+    function pollData(clubId, pollId) {
+      return get(/databases/$(database)/documents/clubs/$(clubId)/polls/$(pollId)).data;
+    }
+
+    function exchangeData(clubId, exchangeId) {
+      return get(/databases/$(database)/documents/clubs/$(clubId)/exchanges/$(exchangeId)).data;
+    }
+
+    // A birthday is a month and a day together (never a year), and must be a real calendar date.
+    function validBirthday(data) {
+      return (!('birthdayMonth' in data) && !('birthdayDay' in data))
+        || ('birthdayMonth' in data
+          && 'birthdayDay' in data
+          && data.birthdayMonth is int
+          && data.birthdayDay is int
+          && data.birthdayMonth >= 1
+          && data.birthdayMonth <= 12
+          && data.birthdayDay >= 1
+          && data.birthdayDay <= (data.birthdayMonth == 2 ? 29 : (data.birthdayMonth in [4, 6, 9, 11] ? 30 : 31)));
+    }
+
     function validMemberProfile(data) {
       return data.keys().hasOnly([
           'displayName', 'photoURL', 'role', 'status', 'joinedAt',
           'favoriteAuthors', 'favoriteBooks', 'genres', 'hobbies', 'about',
-          'sharedLocationLabel', 'profileUpdatedAt'
+          'sharedLocationLabel', 'profileUpdatedAt',
+          'birthdayMonth', 'birthdayDay', 'favoriteTreats', 'favoriteDrinks',
+          'favoriteStores', 'wishlist', 'giftAvoid', 'emailReminders'
         ])
         && data.keys().hasAll([
           'displayName', 'role', 'status', 'joinedAt', 'favoriteAuthors',
@@ -61,13 +89,21 @@ service cloud.firestore {
         && data.about is string
         && data.about.size() <= 500
         && optionalString(data, 'sharedLocationLabel', 100)
+        && validBirthday(data)
+        && optionalList(data, 'favoriteTreats', 20)
+        && optionalList(data, 'favoriteDrinks', 20)
+        && optionalList(data, 'favoriteStores', 20)
+        && optionalList(data, 'wishlist', 30)
+        && optionalList(data, 'giftAvoid', 20)
+        && (!('emailReminders' in data) || data.emailReminders is bool)
         && data.profileUpdatedAt == request.time;
     }
 
     function validEvent(data) {
       return data.keys().hasOnly([
           'title', 'startsAt', 'endsAt', 'timezone', 'venueName', 'venueAddress',
-          'onlineDetails', 'hostUid', 'notes', 'status', 'createdBy', 'createdAt', 'updatedAt'
+          'onlineDetails', 'hostUid', 'notes', 'status', 'createdBy', 'createdAt', 'updatedAt',
+          'bookId', 'recap', 'bringNote'
         ])
         && data.keys().hasAll([
           'title', 'startsAt', 'timezone', 'venueName', 'notes', 'status', 'createdBy', 'createdAt', 'updatedAt'
@@ -84,6 +120,9 @@ service cloud.firestore {
         && optionalString(data, 'venueAddress', 500)
         && optionalString(data, 'onlineDetails', 1000)
         && optionalString(data, 'hostUid', 128)
+        && optionalString(data, 'bookId', 200)
+        && optionalString(data, 'recap', 6000)
+        && optionalString(data, 'bringNote', 500)
         && data.notes is string
         && data.notes.size() <= 4000
         && data.status in ['scheduled', 'cancelled']
@@ -154,6 +193,96 @@ service cloud.firestore {
         && optionalString(data, 'statusUpdatedBy', 128);
     }
 
+    function validRsvp(data) {
+      return data.keys().hasOnly(['status', 'bringing', 'updatedAt'])
+        && data.keys().hasAll(['status', 'updatedAt'])
+        && data.status in ['going', 'maybe', 'no']
+        && optionalString(data, 'bringing', 120)
+        && data.updatedAt == request.time;
+    }
+
+    function validReview(data) {
+      return data.keys().hasOnly(['bookId', 'uid', 'rating', 'text', 'updatedAt'])
+        && data.keys().hasAll(['bookId', 'uid', 'rating', 'updatedAt'])
+        && data.bookId is string
+        && data.bookId.size() > 0
+        && data.bookId.size() <= 200
+        && data.uid is string
+        && data.rating is int
+        && data.rating >= 1
+        && data.rating <= 5
+        && optionalString(data, 'text', 280)
+        && data.updatedAt == request.time;
+    }
+
+    function bookIdAt(bookIds, index) {
+      return bookIds.size() <= index
+        || (bookIds[index] is string && bookIds[index].size() > 0 && bookIds[index].size() <= 200);
+    }
+
+    function validPoll(data) {
+      return data.keys().hasOnly([
+          'title', 'bookIds', 'status', 'createdBy', 'createdAt', 'updatedAt', 'winnerBookId'
+        ])
+        && data.keys().hasAll(['title', 'bookIds', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.bookIds is list
+        && data.bookIds.size() >= 2
+        && data.bookIds.size() <= 8
+        && bookIdAt(data.bookIds, 0) && bookIdAt(data.bookIds, 1) && bookIdAt(data.bookIds, 2)
+        && bookIdAt(data.bookIds, 3) && bookIdAt(data.bookIds, 4) && bookIdAt(data.bookIds, 5)
+        && bookIdAt(data.bookIds, 6) && bookIdAt(data.bookIds, 7)
+        && data.status in ['open', 'closed']
+        && data.createdBy is string
+        && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time
+        && (!('winnerBookId' in data) || data.winnerBookId in data.bookIds);
+    }
+
+    function validVote(data) {
+      return data.keys().hasOnly(['bookId', 'updatedAt'])
+        && data.keys().hasAll(['bookId', 'updatedAt'])
+        && data.bookId is string
+        && data.updatedAt == request.time;
+    }
+
+    // Clients only ever write an exchange that is still open for sign-up;
+    // drawing names (status 'drawn' and drawnAt) is done by the drawExchange function.
+    function validOpenExchange(data) {
+      return data.keys().hasOnly([
+          'name', 'budget', 'exchangeDate', 'notes', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'name', 'budget', 'exchangeDate', 'notes', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.budget is string
+        && data.budget.size() <= 40
+        && data.exchangeDate is string
+        && data.exchangeDate.size() <= 40
+        && data.notes is string
+        && data.notes.size() <= 1000
+        && data.status == 'signup'
+        && data.createdBy is string
+        && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function validParticipant(data) {
+      return data.keys().hasOnly(['wishNote', 'joinedAt', 'updatedAt'])
+        && data.keys().hasAll(['wishNote', 'joinedAt', 'updatedAt'])
+        && data.wishNote is string
+        && data.wishNote.size() <= 500
+        && data.joinedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
     match /users/{uid} {
       allow get: if isSelf(uid);
       allow list: if false;
@@ -163,12 +292,6 @@ service cloud.firestore {
       match /clubMemberships/{clubId} {
         allow get, list: if isSelf(uid);
         // Membership indexes are maintained atomically by trusted server code.
-        allow create, update, delete: if false;
-      }
-
-      match /archivedClubs/{clubId} {
-        allow get, list: if isSelf(uid);
-        // Archived-club indexes are maintained by trusted lifecycle functions.
         allow create, update, delete: if false;
       }
 
@@ -194,7 +317,9 @@ service cloud.firestore {
           && request.resource.data.joinedAt == resource.data.joinedAt
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'displayName', 'photoURL', 'favoriteAuthors', 'favoriteBooks', 'genres',
-            'hobbies', 'about', 'sharedLocationLabel', 'profileUpdatedAt'
+            'hobbies', 'about', 'sharedLocationLabel', 'profileUpdatedAt',
+            'birthdayMonth', 'birthdayDay', 'favoriteTreats', 'favoriteDrinks',
+            'favoriteStores', 'wishlist', 'giftAvoid', 'emailReminders'
           ])
           && validMemberProfile(request.resource.data);
       }
@@ -216,9 +341,14 @@ service cloud.firestore {
           && request.resource.data.createdAt == resource.data.createdAt;
         allow delete: if isClubAdmin(clubId);
 
-        // RSVP is intentionally disabled in the initial MVP.
+        // Each member answers only for themself; everyone in the club can see who is coming.
         match /rsvps/{uid} {
-          allow read, write: if false;
+          allow get, list: if hasActiveMembership(clubId);
+          allow create, update: if isSelf(uid)
+            && hasActiveMembership(clubId)
+            && exists(/databases/$(database)/documents/clubs/$(clubId)/events/$(eventId))
+            && validRsvp(request.resource.data);
+          allow delete: if isSelf(uid) && hasActiveMembership(clubId);
         }
       }
 
@@ -271,6 +401,93 @@ service cloud.firestore {
           );
         allow delete: if isClubAdmin(clubId)
           || (hasActiveMembership(clubId) && resource.data.recommendedBy == request.auth.uid);
+      }
+
+      // One rating per member per book: the document ID is always `${bookId}_${uid}`.
+      match /reviews/{reviewId} {
+        allow get, list: if hasActiveMembership(clubId);
+        allow create, update: if hasActiveMembership(clubId)
+          && validReview(request.resource.data)
+          && request.resource.data.uid == request.auth.uid
+          && reviewId == request.resource.data.bookId + '_' + request.auth.uid;
+        allow delete: if hasActiveMembership(clubId)
+          && (resource.data.uid == request.auth.uid || isClubAdmin(clubId));
+      }
+
+      match /polls/{pollId} {
+        allow get, list: if hasActiveMembership(clubId);
+        allow create: if isClubAdmin(clubId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && validPoll(request.resource.data);
+        allow update: if isClubAdmin(clubId)
+          && validPoll(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isClubAdmin(clubId);
+
+        // A member casts, changes, or withdraws only their own vote, and only while the poll is open.
+        match /votes/{uid} {
+          allow get, list: if hasActiveMembership(clubId);
+          allow create, update: if isSelf(uid)
+            && hasActiveMembership(clubId)
+            && validVote(request.resource.data)
+            && pollData(clubId, pollId).status == 'open'
+            && request.resource.data.bookId in pollData(clubId, pollId).bookIds;
+          allow delete: if isSelf(uid)
+            && hasActiveMembership(clubId)
+            && pollData(clubId, pollId).status == 'open';
+        }
+      }
+
+      // Gift exchange (Secret Santa). Names are drawn only by the drawExchange function.
+      match /exchanges/{exchangeId} {
+        allow get, list: if hasActiveMembership(clubId);
+        allow create: if isClubAdmin(clubId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && validOpenExchange(request.resource.data);
+        allow update: if isClubAdmin(clubId)
+          && resource.data.status == 'signup'
+          && validOpenExchange(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isClubAdmin(clubId);
+
+        match /participants/{uid} {
+          allow get, list: if hasActiveMembership(clubId);
+          // Joining and leaving stop once names are drawn; a wish note can be edited any time.
+          allow create: if isSelf(uid)
+            && hasActiveMembership(clubId)
+            && validParticipant(request.resource.data)
+            && request.resource.data.joinedAt == request.time
+            && exchangeData(clubId, exchangeId).status == 'signup';
+          allow update: if isSelf(uid)
+            && hasActiveMembership(clubId)
+            && validParticipant(request.resource.data)
+            && request.resource.data.joinedAt == resource.data.joinedAt;
+          allow delete: if isSelf(uid)
+            && hasActiveMembership(clubId)
+            && exchangeData(clubId, exchangeId).status == 'signup';
+        }
+
+        // Who you are buying for is a secret: only the giver can read it. Not admins, not the owner.
+        match /assignments/{giverUid} {
+          allow get: if isSelf(giverUid) && hasActiveMembership(clubId);
+          allow list: if false;
+          allow create, update, delete: if false;
+        }
+      }
+
+      // Monthly AI helper counts. Written only by trusted functions.
+      match /usage/{monthId} {
+        allow get, list: if hasActiveMembership(clubId);
+        allow create, update, delete: if false;
+      }
+
+      // Billing details. Never readable or writable from the app.
+      match /private/{docId} {
+        allow read, write: if false;
       }
 
       match /invitations/{invitationId} {
