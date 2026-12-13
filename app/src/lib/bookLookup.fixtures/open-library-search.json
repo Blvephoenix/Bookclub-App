@@ -1,0 +1,18 @@
+{
+  "numFound": 3,
+  "docs": [
+    {
+      "key": "/works/OL100W",
+      "title": "The Garden Between",
+      "author_name": ["Ada Example", "Ben Example"],
+      "first_publish_year": 2021,
+      "cover_i": 12345,
+      "number_of_pages_median": 320,
+      "publisher": ["Fixture Press", "Second Press"],
+      "subject": ["Fiction", "Friendship", "Gardens, fiction"],
+      "language": ["eng"]
+    },
+    { "key": "/works/OL101W", "title": "No Author Listed", "first_publish_year": 1999 },
+    { "key": "/works/OL102W", "title": "Second Synthetic Title", "author_name": ["Cy Example"] }
+  ]
+}
