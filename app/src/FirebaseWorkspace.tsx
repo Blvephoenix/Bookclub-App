@@ -8,6 +8,7 @@ import { AccountPage, CreateClubForm, JoinClubForm, readInviteFromLocation, reme
 import { ClubHomePage } from './pages/HomePage'
 import { MemberDetailPage, MemberDirectoryPage } from './pages/MembersPages'
 import { Avatar } from './ui/Avatar'
+import { MarketingPage } from './pages/MarketingPage'
 import { ConfirmProvider } from './ui/confirm'
 import { Icon, type IconName } from './ui/Icon'
 import './App.css'
@@ -55,13 +56,16 @@ export default function FirebaseWorkspace() {
 }
 
 export function FirebaseSessionGate({ session }: { session: AuthSession }) {
-  if (session.mode === 'loading') return <FullPageMessage title="Opening your reading room…" />
+  const location = useLocation()
+  // Visitors who are not signed in see the marketing page at the site's front door.
+  const atFrontDoor = location.pathname === '/' && !readInviteFromLocation(location)
+  if (session.mode === 'loading') return atFrontDoor ? <MarketingPage /> : <FullPageMessage title="Opening your reading room…" />
   if (session.mode === 'preview') return <FullPageMessage title="Opening preview…" />
   if (session.mode === 'error') return <FullPageMessage title="LitSync isn’t set up yet" detail={session.message} />
   if (session.emailLinkState === 'working') return <FullPageMessage title="Signing you in…" />
   if (session.emailLinkState === 'needs-email') return <ConfirmEmailPage session={session} />
   const user = session.user
-  if (!user) return <SignInPage session={session} />
+  if (!user) return atFrontDoor ? <MarketingPage /> : <SignInPage session={session} />
   return <ConfirmProvider><SignedInWorkspace session={session} user={user} /></ConfirmProvider>
 }
 
@@ -137,6 +141,7 @@ function SignInPage({ session }: { session: ReadyAuthSession }) {
         {session.actionError && <p className="auth-error" role="alert">{session.actionError}</p>}
         <p className="auth-privacy"><Icon name="lock" size={14} /> Each club is private. Only its members can see what’s inside.</p>
         {import.meta.env.DEV && <p className="auth-dev-note">Local test mode: sign-in uses the Firebase emulator, not real accounts.</p>}
+        {!invite && <p className="auth-back"><Link className="text-link" to="/"><Icon name="arrowLeft" size={14} /> About LitSync</Link></p>}
       </div>
     </main>
   )
@@ -350,6 +355,7 @@ function AuthenticatedShell({ session, user, memberships, activeClub, onSelectCl
               <Routes>
                 <Route path="/" element={<Navigate to="/home" replace />} />
                 <Route path="/finish-sign-in" element={<Navigate to="/home" replace />} />
+                <Route path="/sign-in" element={<Navigate to="/home" replace />} />
                 <Route path="/home" element={<ClubHomePage {...page} firstName={firstName} rsvp={(eventId) => <Suspense fallback={null}><NextEventRsvp {...page} eventId={eventId} /></Suspense>} />} />
                 <Route path="/events/new" element={<EventEditorPage {...page} />} />
                 <Route path="/events/:eventId/edit" element={<EventEditorPage {...page} />} />
