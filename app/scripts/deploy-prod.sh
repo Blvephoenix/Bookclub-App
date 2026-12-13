@@ -56,20 +56,25 @@ set +e
 STATUS="${PIPESTATUS[0]}"
 set -e
 
-if [ "${STATUS}" -ne 0 ]; then
-  # Organizations that forbid granting access to "everyone" stop Firebase from
-  # making the functions reachable from the website. The functions themselves
-  # are deployed by then, so switch off Google's caller check on exactly those
-  # functions instead (each one still checks the signed-in user itself), then
-  # publish whatever the stopped deploy did not get to.
-  BLOCKED="$(sed -n 's/.*Failed to set invoker function \([A-Za-z0-9_]*\) in region.*/\1/p' "${LOG}" | sort -u)"
-  if [ -z "${BLOCKED}" ]; then exit "${STATUS}"; fi
+BLOCKED="$(sed -n 's/.*Failed to set invoker function \([A-Za-z0-9_]*\) in region.*/\1/p' "${LOG}" | sort -u)"
+if [ "${STATUS}" -ne 0 ] && [ -z "${BLOCKED}" ]; then exit "${STATUS}"; fi
+
+if [[ "${ONLY}" == *functions* ]]; then
+  # This project's organization forbids granting access to "everyone", so
+  # Firebase cannot make the functions reachable from the website. Instead,
+  # switch off Google's caller check on the functions the website calls (each
+  # one still checks the signed-in user itself). Functions that only Google
+  # calls on a timer stay private. Running this again changes nothing.
   echo "==> Making the functions reachable from the website"
-  for fn in ${BLOCKED}; do
-    service="$(printf '%s' "${fn}" | tr '[:upper:]' '[:lower:]')"
+  PRIVATE_FUNCTIONS=" ${PRIVATE_FUNCTIONS:-sendeventreminders emulatorhealthcheck} "
+  for service in $(gcloud run services list --project="${PROJECT_ID}" --region="${REGION}" --format='value(metadata.name)'); do
+    case "${PRIVATE_FUNCTIONS}" in *" ${service} "*) echo "    ${service} (kept private)"; continue ;; esac
     gcloud run services update "${service}" --project="${PROJECT_ID}" --region="${REGION}" --no-invoker-iam-check --quiet >/dev/null
-    echo "    ${fn}"
+    echo "    ${service}"
   done
+fi
+
+if [ "${STATUS}" -ne 0 ]; then
   REST="$(printf '%s' "${ONLY}" | tr ',' '\n' | grep -v '^functions$' | paste -sd, -)"
   if [ -n "${REST}" ]; then
     echo "==> Deploying ${REST}"
