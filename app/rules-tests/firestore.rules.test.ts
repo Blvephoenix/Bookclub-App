@@ -13,6 +13,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -90,8 +91,52 @@ async function seedFixtures() {
         createdAt: fixedDate,
         updatedAt: fixedDate,
       }),
+      setDocSafe(firestore, 'clubs/club-a/polls/poll-open', pollRecord('open')),
+      setDocSafe(firestore, 'clubs/club-a/polls/poll-closed', pollRecord('closed')),
+      setDocSafe(firestore, 'clubs/club-a/polls/poll-closed/votes/member-a', { bookId: 'book-1', updatedAt: fixedDate }),
+      setDocSafe(firestore, 'clubs/club-a/exchanges/exchange-open', exchangeRecord('signup')),
+      setDocSafe(firestore, 'clubs/club-a/exchanges/exchange-drawn', { ...exchangeRecord('drawn'), drawnAt: fixedDate }),
+      setDocSafe(firestore, 'clubs/club-a/exchanges/exchange-drawn/participants/member-a', {
+        wishNote: '',
+        joinedAt: fixedDate,
+        updatedAt: fixedDate,
+      }),
+      setDocSafe(firestore, 'clubs/club-a/exchanges/exchange-drawn/assignments/member-a', {
+        recipientUid: 'admin-a',
+        createdAt: fixedDate,
+      }),
+      setDocSafe(firestore, 'clubs/club-a/exchanges/exchange-drawn/assignments/admin-a', {
+        recipientUid: 'member-a',
+        createdAt: fixedDate,
+      }),
+      setDocSafe(firestore, 'clubs/club-a/usage/2026-06', { aiCount: 3, updatedAt: fixedDate }),
+      setDocSafe(firestore, 'clubs/club-a/private/billing', { stripeCustomerId: 'cus_synthetic' }),
     ])
   })
+}
+
+function pollRecord(status: 'open' | 'closed') {
+  return {
+    title: 'Synthetic poll',
+    bookIds: ['book-1', 'book-2'],
+    status,
+    createdBy: 'admin-a',
+    createdAt: fixedDate,
+    updatedAt: fixedDate,
+  }
+}
+
+function exchangeRecord(status: 'signup' | 'drawn') {
+  return {
+    name: 'Synthetic gift exchange',
+    budget: '$20',
+    exchangeDate: 'Dec 18 meeting',
+    notes: '',
+    status,
+    createdBy: 'admin-a',
+    createdAt: fixedDate,
+    updatedAt: fixedDate,
+  }
 }
 
 async function setDocSafe(firestore: Firestore, path: string, value: Record<string, unknown>) {
@@ -396,5 +441,334 @@ describe('Firestore club tenancy and authorization', () => {
     }))
     await assertFails(getDoc(privateProfile))
     await assertFails(getDoc(doc(admin, 'clubs/club-a/memberPrivate/member-a')))
+  })
+
+  it('validates the gift-friendly profile fields a member can add to their own profile', async () => {
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    const ownProfile = doc(member, 'clubs/club-a/members/member-a')
+
+    await assertSucceeds(updateDoc(ownProfile, {
+      birthdayMonth: 2,
+      birthdayDay: 29,
+      favoriteTreats: ['Shortbread'],
+      favoriteDrinks: ['Earl Grey tea'],
+      favoriteStores: ['Synthetic Bookshop'],
+      wishlist: ['Reading light'],
+      giftAvoid: ['Peanuts'],
+      emailReminders: false,
+      profileUpdatedAt: serverTimestamp(),
+    }))
+    await assertSucceeds(updateDoc(ownProfile, {
+      birthdayMonth: deleteField(),
+      birthdayDay: deleteField(),
+      profileUpdatedAt: serverTimestamp(),
+    }))
+    await assertFails(updateDoc(ownProfile, { birthdayMonth: 13, birthdayDay: 1, profileUpdatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ownProfile, { birthdayMonth: 0, birthdayDay: 1, profileUpdatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ownProfile, { birthdayMonth: 4, birthdayDay: 31, profileUpdatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ownProfile, { birthdayMonth: 5, birthdayDay: 32, profileUpdatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ownProfile, { birthdayMonth: 5, birthdayDay: 1.5, profileUpdatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ownProfile, { birthdayMonth: 5, profileUpdatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ownProfile, { birthdayDay: 5, profileUpdatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ownProfile, { birthdayYear: 1950, profileUpdatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ownProfile, { wishlist: 'not a list', profileUpdatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ownProfile, {
+      wishlist: Array.from({ length: 31 }, (_, index) => `Item ${index}`),
+      profileUpdatedAt: serverTimestamp(),
+    }))
+    await assertFails(updateDoc(ownProfile, {
+      giftAvoid: Array.from({ length: 21 }, (_, index) => `Item ${index}`),
+      profileUpdatedAt: serverTimestamp(),
+    }))
+    await assertFails(updateDoc(ownProfile, { emailReminders: 'no', profileUpdatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(member, 'clubs/club-a/members/admin-a'), {
+      wishlist: ['Written by someone else'],
+      profileUpdatedAt: serverTimestamp(),
+    }))
+  })
+
+  it('lets admins record the book, recap, and bring note on an event with size limits', async () => {
+    const admin = testEnv.authenticatedContext('admin-a').firestore()
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    const eventPath = 'clubs/club-a/events/event-a'
+
+    await assertSucceeds(updateDoc(doc(admin, eventPath), {
+      bookId: 'book-1',
+      recap: 'We had a lovely synthetic discussion.',
+      bringNote: 'A dessert to share',
+      hostUid: 'member-a',
+      updatedAt: serverTimestamp(),
+    }))
+    await assertFails(updateDoc(doc(admin, eventPath), { recap: 'x'.repeat(6001), updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(admin, eventPath), { bringNote: 'x'.repeat(501), updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(admin, eventPath), { bookId: 42, updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(member, eventPath), { recap: 'Member recap', updatedAt: serverTimestamp() }))
+  })
+
+  it('lets each member RSVP only for themself', async () => {
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    const admin = testEnv.authenticatedContext('admin-a').firestore()
+    const outsider = testEnv.authenticatedContext('member-b').firestore()
+    const removed = testEnv.authenticatedContext('removed-a').firestore()
+    const ownRsvp = doc(member, 'clubs/club-a/events/event-a/rsvps/member-a')
+
+    await assertSucceeds(setDoc(ownRsvp, { status: 'going', bringing: 'Lemon bars', updatedAt: serverTimestamp() }))
+    await assertSucceeds(updateDoc(ownRsvp, { status: 'maybe', updatedAt: serverTimestamp() }))
+    await assertSucceeds(getDoc(doc(admin, 'clubs/club-a/events/event-a/rsvps/member-a')))
+    await assertSucceeds(getDocs(collection(admin, 'clubs/club-a/events/event-a/rsvps')))
+    await assertFails(getDocs(collection(outsider, 'clubs/club-a/events/event-a/rsvps')))
+
+    await assertFails(setDoc(doc(member, 'clubs/club-a/events/event-a/rsvps/admin-a'), {
+      status: 'going',
+      updatedAt: serverTimestamp(),
+    }))
+    await assertFails(setDoc(doc(admin, 'clubs/club-a/events/event-a/rsvps/member-a'), {
+      status: 'no',
+      updatedAt: serverTimestamp(),
+    }))
+    await assertFails(deleteDoc(doc(admin, 'clubs/club-a/events/event-a/rsvps/member-a')))
+    await assertFails(setDoc(ownRsvp, { status: 'definitely', updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(ownRsvp, { status: 'going', bringing: 'x'.repeat(121), updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(ownRsvp, { status: 'going', updatedAt: fixedDate }))
+    await assertFails(setDoc(ownRsvp, { status: 'going', plusOnes: 3, updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(member, 'clubs/club-a/events/missing-event/rsvps/member-a'), {
+      status: 'going',
+      updatedAt: serverTimestamp(),
+    }))
+    await assertFails(setDoc(doc(outsider, 'clubs/club-a/events/event-a/rsvps/member-b'), {
+      status: 'going',
+      updatedAt: serverTimestamp(),
+    }))
+    await assertFails(setDoc(doc(removed, 'clubs/club-a/events/event-a/rsvps/removed-a'), {
+      status: 'going',
+      updatedAt: serverTimestamp(),
+    }))
+    await assertSucceeds(deleteDoc(ownRsvp))
+  })
+
+  it('keeps book ratings one per member per book', async () => {
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    const admin = testEnv.authenticatedContext('admin-a').firestore()
+    const otherMember = testEnv.authenticatedContext('multi-user').firestore()
+    const outsider = testEnv.authenticatedContext('member-b').firestore()
+    const review = { bookId: 'book-1', uid: 'member-a', rating: 4, text: 'A synthetic delight.', updatedAt: serverTimestamp() }
+    const ownReview = doc(member, 'clubs/club-a/reviews/book-1_member-a')
+
+    await assertSucceeds(setDoc(ownReview, review))
+    await assertSucceeds(updateDoc(ownReview, { rating: 5, updatedAt: serverTimestamp() }))
+    await assertSucceeds(getDocs(collection(otherMember, 'clubs/club-a/reviews')))
+    await assertFails(getDoc(doc(outsider, 'clubs/club-a/reviews/book-1_member-a')))
+
+    await assertFails(setDoc(doc(member, 'clubs/club-a/reviews/some-other-id'), review))
+    await assertFails(setDoc(doc(member, 'clubs/club-a/reviews/book-2_member-a'), review))
+    await assertFails(setDoc(doc(member, 'clubs/club-a/reviews/book-1_admin-a'), { ...review, uid: 'admin-a' }))
+    await assertFails(updateDoc(ownReview, { bookId: 'book-2', updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(ownReview, { ...review, rating: 6 }))
+    await assertFails(setDoc(ownReview, { ...review, rating: 0 }))
+    await assertFails(setDoc(ownReview, { ...review, rating: 4.5 }))
+    await assertFails(setDoc(ownReview, { ...review, text: 'x'.repeat(281) }))
+    await assertFails(updateDoc(doc(admin, 'clubs/club-a/reviews/book-1_member-a'), { rating: 1, updatedAt: serverTimestamp() }))
+    await assertFails(deleteDoc(doc(otherMember, 'clubs/club-a/reviews/book-1_member-a')))
+    await assertSucceeds(deleteDoc(doc(admin, 'clubs/club-a/reviews/book-1_member-a')))
+
+    await assertSucceeds(setDoc(ownReview, { bookId: 'book-1', uid: 'member-a', rating: 3, updatedAt: serverTimestamp() }))
+    await assertSucceeds(deleteDoc(ownReview))
+  })
+
+  it('lets admins run polls and members only read them', async () => {
+    const admin = testEnv.authenticatedContext('admin-a').firestore()
+    const secondAdmin = testEnv.authenticatedContext('admin-b').firestore()
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    const poll = {
+      title: 'What should we read next?',
+      bookIds: ['book-1', 'book-2', 'book-3'],
+      status: 'open',
+      createdBy: 'admin-a',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }
+
+    const pollRef = await assertSucceeds(addDoc(collection(admin, 'clubs/club-a/polls'), poll))
+    const pollPath = `clubs/club-a/polls/${pollRef.id}`
+    await assertSucceeds(getDoc(doc(member, pollPath)))
+    await assertSucceeds(updateDoc(doc(secondAdmin, pollPath), {
+      status: 'closed',
+      winnerBookId: 'book-2',
+      updatedAt: serverTimestamp(),
+    }))
+    await assertFails(updateDoc(doc(admin, pollPath), { winnerBookId: 'not-in-poll', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(admin, pollPath), { createdBy: 'admin-b', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(admin, pollPath), { status: 'archived', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(member, pollPath), { status: 'open', updatedAt: serverTimestamp() }))
+    await assertFails(deleteDoc(doc(member, pollPath)))
+
+    await assertFails(addDoc(collection(member, 'clubs/club-a/polls'), { ...poll, createdBy: 'member-a' }))
+    await assertFails(addDoc(collection(admin, 'clubs/club-a/polls'), { ...poll, createdBy: 'admin-b' }))
+    await assertFails(addDoc(collection(admin, 'clubs/club-a/polls'), { ...poll, bookIds: ['book-1'] }))
+    await assertFails(addDoc(collection(admin, 'clubs/club-a/polls'), {
+      ...poll,
+      bookIds: Array.from({ length: 9 }, (_, index) => `book-${index}`),
+    }))
+    await assertFails(addDoc(collection(admin, 'clubs/club-a/polls'), { ...poll, bookIds: ['book-1', 7] }))
+    await assertFails(addDoc(collection(admin, 'clubs/club-a/polls'), { ...poll, title: '' }))
+    await assertFails(addDoc(collection(admin, 'clubs/club-a/polls'), { ...poll, title: 'x'.repeat(121) }))
+    await assertSucceeds(deleteDoc(doc(admin, pollPath)))
+  })
+
+  it('lets members vote only for themself, only while a poll is open, and only for a listed book', async () => {
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    const admin = testEnv.authenticatedContext('admin-a').firestore()
+    const outsider = testEnv.authenticatedContext('member-b').firestore()
+    const ownVote = doc(member, 'clubs/club-a/polls/poll-open/votes/member-a')
+
+    await assertSucceeds(setDoc(ownVote, { bookId: 'book-1', updatedAt: serverTimestamp() }))
+    await assertSucceeds(setDoc(ownVote, { bookId: 'book-2', updatedAt: serverTimestamp() }))
+    await assertSucceeds(getDocs(collection(admin, 'clubs/club-a/polls/poll-open/votes')))
+    await assertFails(getDocs(collection(outsider, 'clubs/club-a/polls/poll-open/votes')))
+
+    await assertFails(setDoc(ownVote, { bookId: 'book-not-listed', updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(ownVote, { bookId: 'book-1', weight: 5, updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(ownVote, { bookId: 'book-1', updatedAt: fixedDate }))
+    await assertFails(setDoc(doc(member, 'clubs/club-a/polls/poll-open/votes/admin-a'), {
+      bookId: 'book-1',
+      updatedAt: serverTimestamp(),
+    }))
+    await assertFails(setDoc(doc(admin, 'clubs/club-a/polls/poll-open/votes/member-a'), {
+      bookId: 'book-1',
+      updatedAt: serverTimestamp(),
+    }))
+    await assertFails(deleteDoc(doc(admin, 'clubs/club-a/polls/poll-open/votes/member-a')))
+    await assertFails(setDoc(doc(member, 'clubs/club-a/polls/missing-poll/votes/member-a'), {
+      bookId: 'book-1',
+      updatedAt: serverTimestamp(),
+    }))
+    await assertFails(setDoc(doc(outsider, 'clubs/club-a/polls/poll-open/votes/member-b'), {
+      bookId: 'book-1',
+      updatedAt: serverTimestamp(),
+    }))
+
+    const closedVote = doc(member, 'clubs/club-a/polls/poll-closed/votes/member-a')
+    await assertFails(setDoc(closedVote, { bookId: 'book-2', updatedAt: serverTimestamp() }))
+    await assertFails(deleteDoc(closedVote))
+    await assertFails(setDoc(doc(admin, 'clubs/club-a/polls/poll-closed/votes/admin-a'), {
+      bookId: 'book-1',
+      updatedAt: serverTimestamp(),
+    }))
+    await assertSucceeds(getDoc(closedVote))
+    await assertSucceeds(deleteDoc(ownVote))
+  })
+
+  it('lets admins set up a gift exchange but never draw names from the app', async () => {
+    const admin = testEnv.authenticatedContext('admin-a').firestore()
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    const exchange = {
+      name: 'Christmas gift exchange',
+      budget: 'About $20',
+      exchangeDate: 'Dec 18 meeting',
+      notes: 'Wrap it and bring it along.',
+      status: 'signup',
+      createdBy: 'admin-a',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }
+
+    const exchangeRef = await assertSucceeds(addDoc(collection(admin, 'clubs/club-a/exchanges'), exchange))
+    const exchangePath = `clubs/club-a/exchanges/${exchangeRef.id}`
+    await assertSucceeds(getDoc(doc(member, exchangePath)))
+    await assertSucceeds(updateDoc(doc(admin, exchangePath), { budget: '$25', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(admin, exchangePath), { status: 'drawn', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(admin, exchangePath), { drawnAt: serverTimestamp(), updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(admin, exchangePath), {
+      status: 'drawn',
+      drawnAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }))
+    await assertFails(updateDoc(doc(admin, exchangePath), { createdBy: 'admin-b', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(admin, exchangePath), { name: 'x'.repeat(81), updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(member, exchangePath), { budget: '$100', updatedAt: serverTimestamp() }))
+    await assertFails(deleteDoc(doc(member, exchangePath)))
+
+    await assertFails(addDoc(collection(admin, 'clubs/club-a/exchanges'), { ...exchange, status: 'drawn' }))
+    await assertFails(addDoc(collection(admin, 'clubs/club-a/exchanges'), { ...exchange, drawnAt: serverTimestamp() }))
+    await assertFails(addDoc(collection(admin, 'clubs/club-a/exchanges'), { ...exchange, name: '' }))
+    await assertFails(addDoc(collection(member, 'clubs/club-a/exchanges'), { ...exchange, createdBy: 'member-a' }))
+
+    const drawnPath = 'clubs/club-a/exchanges/exchange-drawn'
+    await assertFails(updateDoc(doc(admin, drawnPath), { notes: 'Edited after the draw', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(admin, drawnPath), { status: 'signup', updatedAt: serverTimestamp() }))
+    await assertSucceeds(deleteDoc(doc(admin, drawnPath)))
+    await assertSucceeds(deleteDoc(doc(admin, exchangePath)))
+  })
+
+  it('lets members join and leave an exchange only for themself and only before the draw', async () => {
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    const admin = testEnv.authenticatedContext('admin-a').firestore()
+    const outsider = testEnv.authenticatedContext('member-b').firestore()
+    const participant = { wishNote: 'I love mysteries and tea.', joinedAt: serverTimestamp(), updatedAt: serverTimestamp() }
+    const ownEntry = doc(member, 'clubs/club-a/exchanges/exchange-open/participants/member-a')
+
+    await assertSucceeds(setDoc(ownEntry, participant))
+    await assertSucceeds(updateDoc(ownEntry, { wishNote: 'Anything cozy.', updatedAt: serverTimestamp() }))
+    await assertSucceeds(getDocs(collection(admin, 'clubs/club-a/exchanges/exchange-open/participants')))
+    await assertFails(getDocs(collection(outsider, 'clubs/club-a/exchanges/exchange-open/participants')))
+    await assertFails(updateDoc(ownEntry, { joinedAt: serverTimestamp(), updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ownEntry, { wishNote: 'x'.repeat(501), updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(member, 'clubs/club-a/exchanges/exchange-open/participants/admin-a'), participant))
+    await assertFails(setDoc(doc(admin, 'clubs/club-a/exchanges/exchange-open/participants/member-a'), participant))
+    await assertFails(deleteDoc(doc(admin, 'clubs/club-a/exchanges/exchange-open/participants/member-a')))
+    await assertFails(setDoc(doc(outsider, 'clubs/club-a/exchanges/exchange-open/participants/member-b'), participant))
+    await assertFails(setDoc(doc(member, 'clubs/club-a/exchanges/missing-exchange/participants/member-a'), participant))
+    await assertSucceeds(deleteDoc(ownEntry))
+
+    const drawnEntry = doc(member, 'clubs/club-a/exchanges/exchange-drawn/participants/member-a')
+    await assertSucceeds(updateDoc(drawnEntry, { wishNote: 'Updated after the draw.', updatedAt: serverTimestamp() }))
+    await assertFails(deleteDoc(drawnEntry))
+    await assertFails(setDoc(doc(admin, 'clubs/club-a/exchanges/exchange-drawn/participants/admin-a'), participant))
+  })
+
+  it('keeps each gift assignment secret to its giver and server-written', async () => {
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    const admin = testEnv.authenticatedContext('admin-a').firestore()
+    const owner = testEnv.authenticatedContext('owner-a').firestore()
+    const outsider = testEnv.authenticatedContext('member-b').firestore()
+    const assignments = 'clubs/club-a/exchanges/exchange-drawn/assignments'
+
+    await assertSucceeds(getDoc(doc(member, `${assignments}/member-a`)))
+    await assertSucceeds(getDoc(doc(admin, `${assignments}/admin-a`)))
+    await assertFails(getDoc(doc(member, `${assignments}/admin-a`)))
+    await assertFails(getDoc(doc(admin, `${assignments}/member-a`)))
+    await assertFails(getDoc(doc(owner, `${assignments}/member-a`)))
+    await assertFails(getDoc(doc(outsider, `${assignments}/member-a`)))
+    await assertFails(getDocs(collection(admin, assignments)))
+    await assertFails(getDocs(collection(owner, assignments)))
+    await assertFails(getDocs(collection(member, assignments)))
+    await assertFails(setDoc(doc(member, `${assignments}/member-a`), { recipientUid: 'owner-a', createdAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(member, `${assignments}/member-a`), { recipientUid: 'owner-a' }))
+    await assertFails(deleteDoc(doc(admin, `${assignments}/admin-a`)))
+    await assertFails(setDoc(doc(admin, 'clubs/club-a/exchanges/exchange-open/assignments/admin-a'), {
+      recipientUid: 'member-a',
+      createdAt: serverTimestamp(),
+    }))
+  })
+
+  it('keeps AI usage read-only and billing details closed to every role', async () => {
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    const owner = testEnv.authenticatedContext('owner-a').firestore()
+    const outsider = testEnv.authenticatedContext('member-b').firestore()
+
+    await assertSucceeds(getDoc(doc(member, 'clubs/club-a/usage/2026-06')))
+    await assertFails(getDoc(doc(outsider, 'clubs/club-a/usage/2026-06')))
+    await assertFails(setDoc(doc(member, 'clubs/club-a/usage/2026-06'), { aiCount: 0, updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(owner, 'clubs/club-a/usage/2026-06'), { aiCount: 0 }))
+    await assertFails(setDoc(doc(owner, 'clubs/club-a/usage/2026-07'), { aiCount: 0, updatedAt: serverTimestamp() }))
+    await assertFails(deleteDoc(doc(owner, 'clubs/club-a/usage/2026-06')))
+
+    await assertFails(getDoc(doc(member, 'clubs/club-a/private/billing')))
+    await assertFails(getDoc(doc(owner, 'clubs/club-a/private/billing')))
+    await assertFails(getDocs(collection(owner, 'clubs/club-a/private')))
+    await assertFails(setDoc(doc(owner, 'clubs/club-a/private/billing'), { stripeCustomerId: 'cus_forged' }))
+    await assertFails(updateDoc(doc(owner, 'clubs/club-a'), { plan: 'pro', planSource: 'gift' }))
+    await assertFails(setDoc(doc(owner, 'mail/forged'), { to: ['someone@example.test'], message: { subject: 'x', text: 'x', html: 'x' } }))
+    await assertFails(getDoc(doc(owner, 'reminderLog/club-a_event-a')))
   })
 })

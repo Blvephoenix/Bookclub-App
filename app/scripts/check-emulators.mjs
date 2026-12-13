@@ -150,6 +150,277 @@ await Promise.all([
   }),
 ])
 
+// ---- Invitation use limit ----
+const wideInvite = await callFunction('createClubInvitation', { clubId: club.clubId, maxUses: 50 }, ownerToken)
+if (!wideInvite.response.ok || typeof wideInvite.body.result?.token !== 'string') {
+  throw new Error(`A 50-use invitation was rejected: ${JSON.stringify(wideInvite.body)}`)
+}
+const tooWideInvite = await callFunction('createClubInvitation', { clubId: club.clubId, maxUses: 51 }, ownerToken)
+if (tooWideInvite.response.ok) throw new Error('A 51-use invitation unexpectedly succeeded.')
+
+const ownerUid = uidFromIdToken(ownerToken)
+const exchangeMemberTokens = [
+  await createSyntheticAccount('emulator-exchange-a@example.test'),
+  await createSyntheticAccount('emulator-exchange-b@example.test'),
+]
+for (const token of exchangeMemberTokens) {
+  const joined = await callFunction('redeemClubInvitation', { token: wideInvite.body.result.token }, token)
+  if (!joined.response.ok) throw new Error(`Multi-use invitation redemption failed: ${JSON.stringify(joined.body)}`)
+}
+const exchangeMemberUids = exchangeMemberTokens.map(uidFromIdToken)
+
+// ---- updateClub ----
+const memberRename = await callFunction('updateClub', { clubId: club.clubId, name: 'Renamed by a member' }, memberToken)
+if (memberRename.response.ok) throw new Error('A regular member unexpectedly updated the club.')
+const emptyUpdate = await callFunction('updateClub', { clubId: club.clubId }, ownerToken)
+if (emptyUpdate.response.ok) throw new Error('updateClub accepted a request with nothing to change.')
+const missingBook = await callFunction('updateClub', { clubId: club.clubId, currentBookId: 'no-such-book' }, ownerToken)
+if (missingBook.response.ok || missingBook.body.error?.status !== 'NOT_FOUND') {
+  throw new Error(`updateClub accepted a book that is not in the club: ${JSON.stringify(missingBook.body)}`)
+}
+const clubUpdate = await callFunction('updateClub', {
+  clubId: club.clubId,
+  name: 'Synthetic Renamed Readers',
+  description: 'Updated emulator-only description.',
+  currentBookId: 'member-book',
+}, ownerToken)
+if (!clubUpdate.response.ok || clubUpdate.body.result?.updated !== true) {
+  throw new Error(`updateClub failed: ${JSON.stringify(clubUpdate.body)}`)
+}
+const updatedClub = (await adminDb.doc(`clubs/${club.clubId}`).get()).data()
+const renamedIndexes = await Promise.all([ownerUid, memberUid, ...exchangeMemberUids].map(
+  async (uid) => (await adminDb.doc(`users/${uid}/clubMemberships/${club.clubId}`).get()).data()?.clubNameForSwitcher,
+))
+if (updatedClub?.name !== 'Synthetic Renamed Readers'
+  || updatedClub.description !== 'Updated emulator-only description.'
+  || updatedClub.currentBookId !== 'member-book'
+  || renamedIndexes.some((name) => name !== 'Synthetic Renamed Readers')) {
+  throw new Error('updateClub did not update the club and every member\'s club switcher name.')
+}
+const clearBook = await callFunction('updateClub', { clubId: club.clubId, currentBookId: null }, ownerToken)
+if (!clearBook.response.ok || 'currentBookId' in ((await adminDb.doc(`clubs/${club.clubId}`).get()).data() ?? {})) {
+  throw new Error(`updateClub did not clear the current book: ${JSON.stringify(clearBook.body)}`)
+}
+
+// ---- setMemberRole ----
+const memberPromotesSelf = await callFunction('setMemberRole', { clubId: club.clubId, memberUid: exchangeMemberUids[0], role: 'admin' }, memberToken)
+if (memberPromotesSelf.response.ok) throw new Error('A regular member unexpectedly changed a role.')
+const ownerSelfRole = await callFunction('setMemberRole', { clubId: club.clubId, memberUid: ownerUid, role: 'member' }, ownerToken)
+if (ownerSelfRole.response.ok) throw new Error('The owner unexpectedly changed their own role.')
+const badRole = await callFunction('setMemberRole', { clubId: club.clubId, memberUid, role: 'owner' }, ownerToken)
+if (badRole.response.ok) throw new Error('setMemberRole unexpectedly granted the owner role.')
+const promote = await callFunction('setMemberRole', { clubId: club.clubId, memberUid: exchangeMemberUids[0], role: 'admin' }, ownerToken)
+const promotedMember = (await adminDb.doc(`clubs/${club.clubId}/members/${exchangeMemberUids[0]}`).get()).data()
+const promotedIndex = (await adminDb.doc(`users/${exchangeMemberUids[0]}/clubMemberships/${club.clubId}`).get()).data()
+if (!promote.response.ok || promote.body.result?.updated !== true || promotedMember?.role !== 'admin' || promotedIndex?.role !== 'admin') {
+  throw new Error(`setMemberRole did not promote the member everywhere: ${JSON.stringify(promote.body)}`)
+}
+const adminChangesRole = await callFunction('setMemberRole', { clubId: club.clubId, memberUid, role: 'admin' }, exchangeMemberTokens[0])
+if (adminChangesRole.response.ok) throw new Error('An admin unexpectedly changed a role; only the owner may.')
+const adminChangesOwner = await callFunction('setMemberRole', { clubId: club.clubId, memberUid: ownerUid, role: 'member' }, exchangeMemberTokens[0])
+if (adminChangesOwner.response.ok) throw new Error('An admin unexpectedly changed the owner\'s role.')
+const demote = await callFunction('setMemberRole', { clubId: club.clubId, memberUid: exchangeMemberUids[0], role: 'member' }, ownerToken)
+if (!demote.response.ok || (await adminDb.doc(`clubs/${club.clubId}/members/${exchangeMemberUids[0]}`).get()).data()?.role !== 'member') {
+  throw new Error(`setMemberRole did not demote the member: ${JSON.stringify(demote.body)}`)
+}
+
+// ---- billingStatus (Stripe is not connected in the emulator, so every club is Pro) ----
+const outsiderToken = await createSyntheticAccount('emulator-outsider@example.test')
+const outsiderBilling = await callFunction('billingStatus', { clubId: club.clubId }, outsiderToken)
+if (outsiderBilling.response.ok) throw new Error('A non-member unexpectedly read the club\'s billing status.')
+const billing = await callFunction('billingStatus', { clubId: club.clubId }, memberToken)
+const billingResult = billing.body.result
+if (!billing.response.ok || billingResult?.plan !== 'pro' || billingResult.billingEnabled !== false
+  || billingResult.aiUsed !== 0 || billingResult.aiLimit !== 300 || billingResult.renewsAt !== null) {
+  throw new Error(`billingStatus returned an unexpected result: ${JSON.stringify(billing.body)}`)
+}
+const checkout = await callFunction('createCheckoutSession', { clubId: club.clubId, origin: 'http://localhost:5173' }, ownerToken)
+if (checkout.response.ok || checkout.body.error?.status !== 'FAILED_PRECONDITION') {
+  throw new Error(`Checkout unexpectedly proceeded without Stripe being connected: ${JSON.stringify(checkout.body)}`)
+}
+const badOrigin = await callFunction('createCheckoutSession', { clubId: club.clubId, origin: 'http://evil.example' }, ownerToken)
+if (badOrigin.response.ok || badOrigin.body.error?.status !== 'INVALID_ARGUMENT') {
+  throw new Error(`Checkout accepted an untrusted return address: ${JSON.stringify(badOrigin.body)}`)
+}
+const memberCheckout = await callFunction('createBillingPortalSession', { clubId: club.clubId, origin: 'http://localhost:5173' }, memberToken)
+if (memberCheckout.response.ok || memberCheckout.body.error?.status !== 'PERMISSION_DENIED') {
+  throw new Error(`A regular member unexpectedly reached billing: ${JSON.stringify(memberCheckout.body)}`)
+}
+const webhook = await fetch(`http://127.0.0.1:5001/${projectId}/us-central1/stripeWebhook`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ type: 'checkout.session.completed', data: { object: { metadata: { clubId: club.clubId } } } }),
+})
+if (webhook.ok || (await adminDb.doc(`clubs/${club.clubId}`).get()).data()?.plan !== undefined) {
+  throw new Error('An unsigned Stripe webhook was unexpectedly accepted.')
+}
+
+// ---- drawExchange ----
+const exchangeRef = adminDb.doc(`clubs/${club.clubId}/exchanges/synthetic-exchange`)
+await exchangeRef.set({
+  name: 'Synthetic gift exchange',
+  budget: '$20',
+  exchangeDate: 'Dec 18 meeting',
+  notes: '',
+  status: 'signup',
+  createdBy: ownerUid,
+  createdAt: contributionTimestamp,
+  updatedAt: contributionTimestamp,
+})
+const participantRecord = { wishNote: '', joinedAt: contributionTimestamp, updatedAt: contributionTimestamp }
+await Promise.all([
+  exchangeRef.collection('participants').doc(ownerUid).set(participantRecord),
+  exchangeRef.collection('participants').doc(memberUid).set(participantRecord),
+  // A leftover sign-up from someone who is not a member must not count or receive an assignment.
+  exchangeRef.collection('participants').doc('synthetic-stale-uid').set(participantRecord),
+])
+const memberDraw = await callFunction('drawExchange', { clubId: club.clubId, exchangeId: 'synthetic-exchange' }, memberToken)
+if (memberDraw.response.ok || memberDraw.body.error?.status !== 'PERMISSION_DENIED') {
+  throw new Error(`A regular member unexpectedly drew names: ${JSON.stringify(memberDraw.body)}`)
+}
+const tooFewDraw = await callFunction('drawExchange', { clubId: club.clubId, exchangeId: 'synthetic-exchange' }, ownerToken)
+if (tooFewDraw.response.ok || tooFewDraw.body.error?.status !== 'FAILED_PRECONDITION' || !/at least 3/i.test(tooFewDraw.body.error?.message ?? '')) {
+  throw new Error(`A draw with fewer than 3 participants was not rejected: ${JSON.stringify(tooFewDraw.body)}`)
+}
+if ((await exchangeRef.get()).data()?.status !== 'signup' || !(await exchangeRef.collection('assignments').get()).empty) {
+  throw new Error('A rejected draw still changed the gift exchange.')
+}
+await Promise.all(exchangeMemberUids.map((uid) => exchangeRef.collection('participants').doc(uid).set(participantRecord)))
+const giverUids = [ownerUid, memberUid, ...exchangeMemberUids]
+const draw = await callFunction('drawExchange', { clubId: club.clubId, exchangeId: 'synthetic-exchange' }, ownerToken)
+if (!draw.response.ok || draw.body.result?.drawn !== true || draw.body.result.participantCount !== giverUids.length) {
+  throw new Error(`drawExchange failed: ${JSON.stringify(draw.body)}`)
+}
+const assignments = await exchangeRef.collection('assignments').get()
+const drawnGivers = assignments.docs.map((entry) => entry.id).sort()
+const drawnRecipients = assignments.docs.map((entry) => entry.data().recipientUid).sort()
+const expectedUids = [...giverUids].sort()
+if (JSON.stringify(drawnGivers) !== JSON.stringify(expectedUids)
+  || JSON.stringify(drawnRecipients) !== JSON.stringify(expectedUids)
+  || assignments.docs.some((entry) => entry.id === entry.data().recipientUid)) {
+  throw new Error('The draw was not a valid match: everyone must give once, receive once, and never draw themself.')
+}
+const drawnExchange = (await exchangeRef.get()).data()
+if (drawnExchange?.status !== 'drawn' || !(drawnExchange.drawnAt instanceof Timestamp)
+  || (await exchangeRef.collection('participants').doc('synthetic-stale-uid').get()).exists) {
+  throw new Error('The draw did not mark the exchange as drawn and tidy away the stale sign-up.')
+}
+const secondDraw = await callFunction('drawExchange', { clubId: club.clubId, exchangeId: 'synthetic-exchange' }, ownerToken)
+if (secondDraw.response.ok) throw new Error('Names were unexpectedly drawn twice for the same exchange.')
+// Repeat the draw many times on fresh exchanges to make sure nobody ever draws themself.
+for (let round = 0; round < 15; round += 1) {
+  const roundRef = adminDb.doc(`clubs/${club.clubId}/exchanges/synthetic-round-${round}`)
+  await roundRef.set({ ...drawnExchange, status: 'signup', drawnAt: null })
+  await Promise.all(giverUids.slice(0, 3).map((uid) => roundRef.collection('participants').doc(uid).set(participantRecord)))
+  const roundDraw = await callFunction('drawExchange', { clubId: club.clubId, exchangeId: roundRef.id }, ownerToken)
+  const roundAssignments = await roundRef.collection('assignments').get()
+  const recipients = new Set(roundAssignments.docs.map((entry) => entry.data().recipientUid))
+  if (!roundDraw.response.ok || roundAssignments.size !== 3 || recipients.size !== 3
+    || roundAssignments.docs.some((entry) => entry.id === entry.data().recipientUid || !giverUids.slice(0, 3).includes(entry.data().recipientUid))) {
+    throw new Error(`Repeated draw ${round} produced an invalid match: ${JSON.stringify(roundDraw.body)}`)
+  }
+  await adminDb.recursiveDelete(roundRef)
+}
+
+// ---- aiAssist (no AI key in the emulator, so demo answers are built from the club's real data) ----
+await adminDb.doc(`clubs/${club.clubId}/members/${memberUid}`).update({
+  favoriteStores: ['Synthetic Bookshop'],
+  wishlist: ['Peanut brittle', 'Reading lamp'],
+  giftAvoid: ['Peanut'],
+  favoriteTreats: ['Shortbread'],
+})
+await adminDb.doc(`clubs/${club.clubId}/reviews/member-book_${memberUid}`).set({
+  bookId: 'member-book',
+  uid: memberUid,
+  rating: 5,
+  updatedAt: contributionTimestamp,
+})
+const usageMonth = new Date().toISOString().slice(0, 7)
+const usageRef = adminDb.doc(`clubs/${club.clubId}/usage/${usageMonth}`)
+const isText = (value) => typeof value === 'string' && value.trim().length > 0
+const aiChecks = [
+  [{ kind: 'giftIdeas', memberUid, budget: 'under $20' }, (result) => Array.isArray(result.ideas) && result.ideas.length === 5
+    && result.ideas.every((idea) => isText(idea.title) && isText(idea.why) && isText(idea.priceRange) && !/peanut/i.test(`${idea.title} ${idea.why}`))
+    && result.ideas.some((idea) => /Reading lamp|Synthetic Bookshop/.test(idea.title))],
+  [{ kind: 'discussionQuestions', bookId: 'member-book', spoilerFree: true }, (result) => Array.isArray(result.questions)
+    && result.questions.length === 8 && result.questions.every(isText) && result.questions.some((question) => question.includes('Synthetic member book'))],
+  [{ kind: 'nextBooks' }, (result) => Array.isArray(result.picks) && result.picks.length === 5
+    && result.picks.every((pick) => isText(pick.title) && isText(pick.author) && isText(pick.why))
+    && result.picks.some((pick) => pick.why.includes('Synthetic member book'))],
+  [{ kind: 'profileDraft', text: 'I am a retired teacher. I love gardening and quilting. I am allergic to peanuts.' }, (result) => isText(result.profile?.about)
+    && ['favoriteAuthors', 'favoriteBooks', 'genres', 'hobbies', 'favoriteTreats', 'favoriteDrinks', 'favoriteStores', 'wishlist', 'giftAvoid']
+      .every((field) => Array.isArray(result.profile[field]) && result.profile[field].every(isText))
+    && result.profile.hobbies.includes('gardening') && result.profile.giftAvoid.includes('peanuts')],
+  [{ kind: 'eventRecap', eventId: 'member-event', notes: 'Ten of us came.\nGreat chat about the ending.' }, (result) => isText(result.recap)
+    && result.recap.includes('Synthetic member event') && result.recap.includes('Ten of us came.')],
+]
+for (const [index, [aiRequest, isValid]] of aiChecks.entries()) {
+  const answer = await callFunction('aiAssist', { clubId: club.clubId, ...aiRequest }, memberToken)
+  const body = answer.body.result
+  if (!answer.response.ok || body?.kind !== aiRequest.kind || !isValid(body.result)
+    || body.usage?.used !== index + 1 || body.usage.limit !== 300) {
+    throw new Error(`aiAssist ${aiRequest.kind} returned an unexpected answer: ${JSON.stringify(answer.body)}`)
+  }
+}
+if ((await usageRef.get()).data()?.aiCount !== aiChecks.length) throw new Error('AI usage was not counted once per successful request.')
+const aiRejections = [
+  [{ kind: 'discussionQuestions', bookId: 'no-such-book' }, memberToken, 'NOT_FOUND'],
+  [{ kind: 'giftIdeas', memberUid: 'no-such-member' }, memberToken, 'NOT_FOUND'],
+  [{ kind: 'profileDraft', text: 'x'.repeat(1501) }, memberToken, 'INVALID_ARGUMENT'],
+  [{ kind: 'eventRecap', eventId: 'member-event', notes: 'x'.repeat(4001) }, memberToken, 'INVALID_ARGUMENT'],
+  [{ kind: 'nextBooks', memberUid }, memberToken, 'INVALID_ARGUMENT'],
+  [{ kind: 'horoscope' }, memberToken, 'INVALID_ARGUMENT'],
+  [{ kind: 'nextBooks' }, outsiderToken, 'PERMISSION_DENIED'],
+]
+for (const [aiRequest, token, status] of aiRejections) {
+  const rejected = await callFunction('aiAssist', { clubId: club.clubId, ...aiRequest }, token)
+  if (rejected.response.ok || rejected.body.error?.status !== status) {
+    throw new Error(`aiAssist should have answered ${status} for ${JSON.stringify(aiRequest).slice(0, 80)}: ${JSON.stringify(rejected.body)}`)
+  }
+}
+if ((await usageRef.get()).data()?.aiCount !== aiChecks.length) throw new Error('A rejected AI request was counted against the club.')
+const billingAfterAi = await callFunction('billingStatus', { clubId: club.clubId }, ownerToken)
+if (billingAfterAi.body.result?.aiUsed !== aiChecks.length) {
+  throw new Error(`billingStatus did not report AI usage: ${JSON.stringify(billingAfterAi.body)}`)
+}
+// Two requests race for the last one left this month: exactly one may succeed.
+await usageRef.set({ aiCount: 299 }, { merge: true })
+const lastRequests = await Promise.all([
+  callFunction('aiAssist', { clubId: club.clubId, kind: 'nextBooks' }, memberToken),
+  callFunction('aiAssist', { clubId: club.clubId, kind: 'nextBooks' }, ownerToken),
+])
+const overLimit = lastRequests.find((entry) => !entry.response.ok)
+if (lastRequests.filter((entry) => entry.response.ok).length !== 1
+  || overLimit?.body.error?.status !== 'RESOURCE_EXHAUSTED'
+  || !/used all 300/i.test(overLimit.body.error.message ?? '')
+  || (await usageRef.get()).data()?.aiCount !== 300) {
+  throw new Error(`The monthly AI limit was not enforced exactly: ${JSON.stringify(lastRequests.map((entry) => entry.body))}`)
+}
+
+// ---- Things the departing member wrote about themself ----
+const pollRef = adminDb.doc(`clubs/${club.clubId}/polls/synthetic-poll`)
+await Promise.all([
+  pollRef.set({
+    title: 'Synthetic poll',
+    bookIds: ['member-book', 'other-book'],
+    status: 'open',
+    createdBy: memberUid,
+    createdAt: contributionTimestamp,
+    updatedAt: contributionTimestamp,
+  }),
+  pollRef.collection('votes').doc(memberUid).set({ bookId: 'member-book', updatedAt: contributionTimestamp }),
+  pollRef.collection('votes').doc(ownerUid).set({ bookId: 'other-book', updatedAt: contributionTimestamp }),
+  adminDb.doc(`clubs/${club.clubId}/events/member-event/rsvps/${memberUid}`).set({ status: 'going', updatedAt: contributionTimestamp }),
+  adminDb.doc(`clubs/${club.clubId}/events/member-event/rsvps/${ownerUid}`).set({ status: 'maybe', updatedAt: contributionTimestamp }),
+  adminDb.doc(`clubs/${club.clubId}/reviews/member-book_${ownerUid}`).set({
+    bookId: 'member-book',
+    uid: ownerUid,
+    rating: 4,
+    updatedAt: contributionTimestamp,
+  }),
+  adminDb.doc(`clubs/${club.clubId}/exchanges/member-made-exchange`).set({ ...drawnExchange, status: 'signup', createdBy: memberUid }),
+])
+
 const removal = await callFunction('removeClubMember', { clubId: club.clubId, memberUid }, ownerToken)
 if (!removal.response.ok || removal.body.result?.removed !== true) {
   throw new Error(`Club member removal failed: ${JSON.stringify(removal)}`)
@@ -166,6 +437,36 @@ if (removedProfile.exists
   || anonymizedRead.data()?.addedBy !== 'former-member'
   || anonymizedRecommendation.data()?.recommendedBy !== 'former-member') {
   throw new Error('Member removal did not remove the profile and anonymize retained club contributions.')
+}
+
+const leftoverPaths = [
+  `clubs/${club.clubId}/events/member-event/rsvps/${memberUid}`,
+  `clubs/${club.clubId}/reviews/member-book_${memberUid}`,
+  `clubs/${club.clubId}/polls/synthetic-poll/votes/${memberUid}`,
+  `clubs/${club.clubId}/exchanges/synthetic-exchange/participants/${memberUid}`,
+  `clubs/${club.clubId}/exchanges/synthetic-exchange/assignments/${memberUid}`,
+]
+const leftovers = await Promise.all(leftoverPaths.map((path) => adminDb.doc(path).get()))
+if (leftovers.some((entry) => entry.exists)) {
+  throw new Error(`Member removal left personal records behind: ${leftoverPaths.filter((_, index) => leftovers[index].exists).join(', ')}`)
+}
+const keptPaths = [
+  `clubs/${club.clubId}/events/member-event/rsvps/${ownerUid}`,
+  `clubs/${club.clubId}/reviews/member-book_${ownerUid}`,
+  `clubs/${club.clubId}/polls/synthetic-poll/votes/${ownerUid}`,
+  `clubs/${club.clubId}/exchanges/synthetic-exchange/participants/${ownerUid}`,
+]
+if ((await Promise.all(keptPaths.map((path) => adminDb.doc(path).get()))).some((entry) => !entry.exists)) {
+  throw new Error('Member removal deleted records that belong to other members.')
+}
+const assignmentsAfterRemoval = await exchangeRef.collection('assignments').get()
+if (assignmentsAfterRemoval.size !== giverUids.length - 1
+  || !assignmentsAfterRemoval.docs.some((entry) => entry.data().recipientUid === memberUid)) {
+  throw new Error('Member removal should leave other givers\' assignments untouched, including whoever drew the departing member.')
+}
+if ((await pollRef.get()).data()?.createdBy !== 'former-member'
+  || (await adminDb.doc(`clubs/${club.clubId}/exchanges/member-made-exchange`).get()).data()?.createdBy !== 'former-member') {
+  throw new Error('Member removal did not anonymize the polls and gift exchanges they created.')
 }
 
 const concurrentInvite = await callFunction('createClubInvitation', { clubId: club.clubId }, ownerToken)
@@ -248,4 +549,4 @@ if ((await adminDb.doc(`users/${uidFromIdToken(ownerToken)}`).get()).exists) {
 }
 await adminApp.delete()
 
-console.log('Emulator smoke checks passed: multi-club Auth, invite lifecycle/concurrency, member removal/anonymization, owner-transfer/archive safeguards, explicit archived-club deletion, and account-wide deletion.')
+console.log('Emulator smoke checks passed: multi-club Auth, invite lifecycle/concurrency, club details and member roles, billing status, gift-exchange draws, AI helper demo answers and usage limits, member removal/anonymization/cleanup, owner-transfer/archive safeguards, explicit archived-club deletion, and account-wide deletion.')
