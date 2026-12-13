@@ -145,18 +145,16 @@ fi
 cat <<DONE
 
 ------------------------------------------------------------------------
-Setup finished. Two things left, both in the browser:
+Setup finished. Two things left:
 
 1) Firebase console, switch on Google sign-in:
    https://console.firebase.google.com/project/${PROJECT_ID}/authentication/providers
 
-2) GitHub: Settings > Secrets and variables > Actions > Variables > New repository variable
-     Name:   GCP_PROJECT_NUMBER
-     Value:  ${PROJECT_NUMBER}
-   (It is an identifier, not a secret.)
-   https://github.com/${GITHUB_REPO}/settings/variables/actions
+2) Send this number to whoever maintains the deploy workflow, so it can be
+   written into .github/workflows/deploy.yml (it is an identifier, not a secret):
 
-From then on every merge to main deploys automatically. To deploy right away,
-open the repository's Actions tab, choose "Deploy", and press "Run workflow".
+     PROJECT NUMBER:  ${PROJECT_NUMBER}
+
+After that, every merge to main deploys automatically.
 ------------------------------------------------------------------------
 DONE
