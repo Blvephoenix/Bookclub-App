@@ -467,7 +467,7 @@ async function reserveUsage(clubId: string, plan: Plan): Promise<number> {
         'resource-exhausted',
         plan === 'pro'
           ? `Your club has used all ${limit} AI helper requests for this month. They start again on the 1st.`
-          : `Your club has used all ${limit} free AI helper requests for this month. They start again on the 1st, or the club owner can upgrade to LitSync Pro for more.`,
+          : `Your club has used all ${limit} free AI helper requests for this month. They start again on the 1st. LitSync Pro, coming soon, will include 300 a month.`,
       )
     }
     transaction.set(usageRef, { aiCount: used + 1, updatedAt: FieldValue.serverTimestamp() }, { merge: true })

@@ -15,7 +15,7 @@ import {
 } from './plan'
 import { db, isEmulator, onlyKeys, payloadRecord, requireActiveMember, requireUid, requiredId } from './shared'
 
-const BILLING_NOT_READY = 'Online payments are not set up yet, so every club already has all LitSync Pro features.'
+const BILLING_NOT_READY = 'LitSync Pro is coming soon. Subscribing is not open yet.'
 
 /** Built only inside handlers, and only once Stripe has been connected. */
 function stripeClient(): Stripe {

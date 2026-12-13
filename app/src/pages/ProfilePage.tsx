@@ -260,6 +260,7 @@ export function MemberProfilePage({ services, club, currentUid }: PageProps) {
             <input type="checkbox" checked={form.emailReminders} onChange={(event) => update('emailReminders', event.target.checked)} />
             Email me a reminder the day before each gathering
           </label>
+          <p className="field-help"><Icon name="lock" size={14} /> Reminder emails are part of LitSync Pro, which is coming soon. Your choice is saved for when it opens.</p>
         </section>
 
         <div className="sticky-save">

@@ -324,33 +324,39 @@ function PlanSection({ services, club }: PageProps) {
   if (!status) return null
   const remaining = Math.max(status.aiLimit - status.aiUsed, 0)
 
+  const isPro = status.plan === 'pro'
+
   return (
     <section className="list-card plan-card">
       <div className="list-card-heading">
         <h2><Icon name="crown" size={20} /> Plan</h2>
-        <span className={`sample-label${status.plan === 'pro' ? ' plan-pro' : ''}`}>{!status.billingEnabled ? 'EARLY ACCESS' : status.plan === 'pro' ? 'LITSYNC PLUS' : 'FREE'}</span>
+        <span className={`sample-label${isPro ? ' plan-pro' : ''}`}>{isPro ? 'LITSYNC PRO' : 'FREE PLAN'}</span>
       </div>
-      {!status.billingEnabled ? (
-        <p className="settings-description">Everything is included for free while LitSync is in early access.</p>
-      ) : status.plan === 'pro' ? (
+      {isPro ? (
         <p className="settings-description">Your club has LitSync Pro{status.renewsAt ? ` — renews ${new Date(status.renewsAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}. Thank you for supporting the app!</p>
       ) : (
         <>
-          <p className="settings-description">The free plan covers everything your club needs day to day. <strong>LitSync Pro</strong> ({PRICE_LABEL} for the whole club — members never pay) adds:</p>
+          <p className="settings-description">The free plan covers everything your club needs day to day. <strong>LitSync Pro</strong> ({status.billingEnabled ? PRICE_LABEL : 'coming soon'} — one subscription for the whole club, members never pay) adds:</p>
           <ul className="plan-list">
-            <li><Icon name="sparkles" size={16} /> 300 AI helper requests a month instead of 10</li>
-            <li><Icon name="gift" size={16} /> Secret Santa name drawing</li>
-            <li><Icon name="mail" size={16} /> Email reminders the day before each gathering</li>
+            <li><Icon name="lock" size={16} /> 300 AI helper requests a month instead of 10</li>
+            <li><Icon name="lock" size={16} /> Secret Santa name drawing</li>
+            <li><Icon name="lock" size={16} /> Email reminders the day before each gathering</li>
           </ul>
         </>
       )}
       <p className="field-help"><Icon name="sparkles" size={14} /> AI helper: {remaining} of {status.aiLimit} requests left this month.</p>
+      {!isPro && !status.billingEnabled && (
+        <div className="coming-soon">
+          <button className="button button-primary" type="button" disabled aria-describedby="plan-coming-soon"><Icon name="lock" size={16} /> Upgrade to LitSync Pro</button>
+          <p id="plan-coming-soon" className="field-help"><strong>Coming soon.</strong> Subscribing isn’t open yet — nothing to pay and nothing to set up for now.</p>
+        </div>
+      )}
       {status.billingEnabled && isOwner && (
-        status.plan === 'pro'
+        isPro
           ? <button className="button button-outline" type="button" disabled={busy} onClick={() => void open('createBillingPortalSession')}>Manage billing</button>
           : <button className="button button-primary" type="button" disabled={busy} onClick={() => void open('createCheckoutSession')}>{busy ? 'Opening…' : 'Upgrade to LitSync Pro'}</button>
       )}
-      {status.billingEnabled && !isOwner && status.plan !== 'pro' && <p className="field-help">Only the club organizer can upgrade.</p>}
+      {status.billingEnabled && !isOwner && !isPro && <p className="field-help">Only the club organizer can upgrade.</p>}
       {error && <p className="auth-error" role="alert">{error}</p>}
     </section>
   )

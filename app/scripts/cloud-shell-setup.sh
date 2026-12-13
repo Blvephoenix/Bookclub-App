@@ -122,8 +122,16 @@ ensure_secret() {
   if [ "${value}" = "unset" ]; then note "${name} created as a placeholder."; else note "${name} saved."; fi
 }
 ensure_secret OPENROUTER_API_KEY "OpenRouter API key (turns on the AI helpers)."
-ensure_secret STRIPE_SECRET_KEY "Stripe secret key (turns on the paid plan)."
-ensure_secret STRIPE_WEBHOOK_SECRET "Stripe webhook signing secret (you get this after the first deploy)."
+# Payments are not switched on yet ("coming soon" in the app). The functions
+# still expect these two secrets to exist, so they are created as placeholders.
+for name in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET; do
+  if gcloud secrets describe "${name}" >/dev/null 2>&1; then
+    note "${name} already exists."
+  else
+    printf 'unset' | gcloud secrets create "${name}" --replication-policy=automatic --data-file=- >/dev/null
+    note "${name} created as a placeholder (payments are not switched on)."
+  fi
+done
 
 say "Sign-in: email links"
 TOKEN="$(gcloud auth print-access-token)"

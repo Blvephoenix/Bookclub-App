@@ -26,8 +26,8 @@ Do this after the code is on `main`.
    It turns on the needed Google services, creates the Firestore database
    (location `nam5`, United States), creates a deploy service account
    **without keys**, lets only this GitHub repository use it, creates the three
-   secrets, and switches on email-link sign-in. It asks for the OpenRouter and
-   Stripe keys; press Enter to skip any of them and add them later.
+   secrets, and switches on email-link sign-in. It asks for the OpenRouter
+   key; press Enter to skip it and add it later.
 
 2. In the
    [Firebase console → Authentication → Sign-in method](https://console.firebase.google.com/project/litsync-3705f/authentication/providers)
@@ -72,9 +72,21 @@ Cloud Function; it never reaches the website. Each club gets 10 AI requests a
 month on the free plan and 300 on Pro. The model defaults to
 `anthropic/claude-haiku-4.5`; add an `OPENROUTER_MODEL` repository variable to change it.
 
-### Paid plan (Stripe)
+### Paid plan (Stripe) — not switched on
 
-Until Stripe is set up, every club has all features and nobody is charged.
+Payments are deliberately off for now. Every club is on the free plan, the
+Pro features are locked, and the upgrade button is disabled with a "Coming
+soon" note. Nobody can be charged.
+
+What the free plan locks: more than 10 AI helper requests a month, Secret
+Santa name drawing, and reminder emails.
+
+**Giving a club Pro by hand** (for example your own club): in the Firebase
+console open Firestore → `clubs` → the club's document and add two fields,
+`plan` = `pro` and `planSource` = `gift`. That club then has everything, with
+no payment involved, and keeps it after payments are switched on.
+
+**Switching payments on later:**
 
 1. In Stripe create a product (for example "LitSync Pro") with a recurring
    monthly price, and copy the price ID (`price_…`).

@@ -56,7 +56,7 @@ export const drawExchange = onCall({ secrets: [STRIPE_SECRET_KEY] }, async (requ
     const club = clubSnapshot.data()
     if (!club || club.status !== 'active') throw new HttpsError('not-found', 'This club is no longer available.')
     if (effectivePlan(club) !== 'pro') {
-      throw new HttpsError('failed-precondition', 'Drawing names is part of LitSync Pro. The club owner can upgrade in Settings.')
+      throw new HttpsError('failed-precondition', 'Drawing names is part of LitSync Pro, which is coming soon.')
     }
     const exchange = exchangeSnapshot.data()
     if (!exchange) throw new HttpsError('not-found', 'This gift exchange could not be found.')

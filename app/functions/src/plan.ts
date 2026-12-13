@@ -53,10 +53,14 @@ export function billingEnabled(): boolean {
   return secretValue(STRIPE_SECRET_KEY) !== '' && stripePriceId() !== ''
 }
 
-/** Until Stripe is connected every club gets Pro features. Clubs gifted Pro by hand are always Pro. */
+/**
+ * A club is Pro when it has an active subscription or was gifted Pro by hand
+ * (`plan: 'pro'`, `planSource: 'gift'` on the club document). While online
+ * payments are switched off nobody can subscribe, so only gifted clubs are Pro.
+ */
 export function effectivePlan(club: DocumentData | undefined): Plan {
   if (club?.plan === 'pro' && club.planSource === 'gift') return 'pro'
-  if (!billingEnabled()) return 'pro'
+  if (!billingEnabled()) return 'free'
   const statusOk = club?.planStatus === undefined || PRO_STATUSES.includes(club.planStatus)
   return club?.plan === 'pro' && statusOk ? 'pro' : 'free'
 }
