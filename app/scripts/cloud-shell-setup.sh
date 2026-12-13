@@ -30,17 +30,20 @@ gcloud config set project "${PROJECT_ID}" >/dev/null
 PROJECT_NUMBER="$(gcloud projects describe "${PROJECT_ID}" --format='value(projectNumber)')"
 DEPLOYER="${DEPLOYER_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 RUNTIME_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
+note "Project number: ${PROJECT_NUMBER}"
 
 say "Turning on the Google services the app uses (a minute or two)"
+# Google accepts at most 20 services per request, so this is done in two parts.
 gcloud services enable \
   iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com \
   cloudresourcemanager.googleapis.com serviceusage.googleapis.com \
   firebase.googleapis.com firebasehosting.googleapis.com firebaserules.googleapis.com \
-  firestore.googleapis.com identitytoolkit.googleapis.com firebaseextensions.googleapis.com \
+  firestore.googleapis.com identitytoolkit.googleapis.com secretmanager.googleapis.com
+gcloud services enable \
   cloudfunctions.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
   run.googleapis.com eventarc.googleapis.com pubsub.googleapis.com \
-  cloudscheduler.googleapis.com secretmanager.googleapis.com cloudbilling.googleapis.com \
-  compute.googleapis.com firebaseappcheck.googleapis.com recaptchaenterprise.googleapis.com
+  cloudscheduler.googleapis.com cloudbilling.googleapis.com compute.googleapis.com \
+  firebaseextensions.googleapis.com firebaseappcheck.googleapis.com recaptchaenterprise.googleapis.com
 
 say "Firestore database"
 if gcloud firestore databases describe --database='(default)' >/dev/null 2>&1; then
