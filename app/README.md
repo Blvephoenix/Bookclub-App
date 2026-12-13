@@ -10,7 +10,7 @@ A private home for a book club: who's in it, what they like, what you're reading
 - **Books** – live book and author search (Open Library, free; ISBN works too), current read, ratings and one-line reviews, voting on the next book, year in review.
 - **AI helpers** (optional, via OpenRouter) – gift ideas, discussion questions, next-book picks, quick profile setup, meeting recap. Metered per club.
 - **Club tools** – shareable invite link, co-organizers, plain email-link or Google sign-in, phone-friendly layout.
-- **Plans** (optional, via Stripe) – the club, not each member, subscribes. Until Stripe is connected everything is included.
+- **Plans** – free plan plus LitSync Pro (more AI requests, Secret Santa drawing, reminder emails). Subscribing is marked "coming soon" until Stripe is connected; a club can be given Pro by hand.
 
 Going live: see [DEPLOYMENT.md](DEPLOYMENT.md). Keys for OpenRouter and Stripe live only in Google Secret Manager.
 

@@ -257,3 +257,5 @@ textarea { font: inherit; }
 }
 .skip-link { transform: translateY(-300%); }
 .skip-link:focus { transform: translateY(0); }
+.coming-soon { display: grid; gap: 6px; justify-items: start; margin-top: 10px; }
+.button:disabled { cursor: not-allowed; }

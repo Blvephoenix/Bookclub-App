@@ -224,14 +224,14 @@ if (!demote.response.ok || (await adminDb.doc(`clubs/${club.clubId}/members/${ex
   throw new Error(`setMemberRole did not demote the member: ${JSON.stringify(demote.body)}`)
 }
 
-// ---- billingStatus (Stripe is not connected in the emulator, so every club is Pro) ----
+// ---- billingStatus (Stripe is not connected in the emulator, so clubs are on the free plan and cannot subscribe) ----
 const outsiderToken = await createSyntheticAccount('emulator-outsider@example.test')
 const outsiderBilling = await callFunction('billingStatus', { clubId: club.clubId }, outsiderToken)
 if (outsiderBilling.response.ok) throw new Error('A non-member unexpectedly read the club\'s billing status.')
 const billing = await callFunction('billingStatus', { clubId: club.clubId }, memberToken)
 const billingResult = billing.body.result
-if (!billing.response.ok || billingResult?.plan !== 'pro' || billingResult.billingEnabled !== false
-  || billingResult.aiUsed !== 0 || billingResult.aiLimit !== 300 || billingResult.renewsAt !== null) {
+if (!billing.response.ok || billingResult?.plan !== 'free' || billingResult.billingEnabled !== false
+  || billingResult.aiUsed !== 0 || billingResult.aiLimit !== 10 || billingResult.renewsAt !== null) {
   throw new Error(`billingStatus returned an unexpected result: ${JSON.stringify(billing.body)}`)
 }
 const checkout = await callFunction('createCheckoutSession', { clubId: club.clubId, origin: 'http://localhost:5173' }, ownerToken)
@@ -256,6 +256,16 @@ if (webhook.ok || (await adminDb.doc(`clubs/${club.clubId}`).get()).data()?.plan
 }
 
 // ---- drawExchange ----
+// Paywall: a free club cannot draw names. Then the club is gifted Pro by hand for the rest of the checks.
+const lockedDraw = await callFunction('drawExchange', { clubId: club.clubId, exchangeId: 'synthetic-exchange' }, ownerToken)
+if (lockedDraw.response.ok || lockedDraw.body.error?.status !== 'FAILED_PRECONDITION' || !/coming soon/i.test(lockedDraw.body.error?.message ?? '')) {
+  throw new Error(`A free club was not stopped at the Pro paywall: ${JSON.stringify(lockedDraw.body)}`)
+}
+await adminDb.doc(`clubs/${club.clubId}`).update({ plan: 'pro', planSource: 'gift' })
+const giftedBilling = await callFunction('billingStatus', { clubId: club.clubId }, memberToken)
+if (giftedBilling.body.result?.plan !== 'pro' || giftedBilling.body.result.aiLimit !== 300) {
+  throw new Error(`A gifted club was not treated as Pro: ${JSON.stringify(giftedBilling.body)}`)
+}
 const exchangeRef = adminDb.doc(`clubs/${club.clubId}/exchanges/synthetic-exchange`)
 await exchangeRef.set({
   name: 'Synthetic gift exchange',
