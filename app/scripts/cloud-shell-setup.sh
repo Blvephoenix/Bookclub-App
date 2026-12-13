@@ -161,8 +161,7 @@ Setup finished. Two things left:
 1) Firebase console, switch on Google sign-in:
    https://console.firebase.google.com/project/${PROJECT_ID}/authentication/providers
 
-2) Send this number to whoever maintains the deploy workflow, so it can be
-   written into .github/workflows/deploy.yml (it is an identifier, not a secret):
+2) Check that this number matches the one in .github/workflows/deploy.yml:
 
      PROJECT NUMBER:  ${PROJECT_NUMBER}
 

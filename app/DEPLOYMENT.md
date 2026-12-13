@@ -33,13 +33,8 @@ Do this after the code is on `main`.
    [Firebase console → Authentication → Sign-in method](https://console.firebase.google.com/project/litsync-3705f/authentication/providers)
    enable **Google** and choose a support email.
 
-3. In GitHub open
-   [Settings → Secrets and variables → Actions → Variables](https://github.com/Blvephoenix/Bookclub-App/settings/variables/actions)
-   and add one repository variable. The script prints the value at the end.
-
-   | Variable | Value |
-   | --- | --- |
-   | `GCP_PROJECT_NUMBER` | the project number (digits only) |
+No GitHub settings are needed: the project number (661591106099, an identifier,
+not a secret) is written in `.github/workflows/deploy.yml`.
 
 ## 2. Deploy
 
@@ -49,8 +44,6 @@ the site. The first run takes several minutes.
 
 To deploy without a new merge (for example right after setup, or after
 changing a secret): **Actions tab → Deploy → Run workflow**.
-
-Until `GCP_PROJECT_NUMBER` exists the deploy step is skipped, not failed.
 
 ## 3. Optional extras
 
