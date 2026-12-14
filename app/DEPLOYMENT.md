@@ -1,6 +1,6 @@
 # Putting LitSync online
 
-Project: **litsync-3705f** · Website after deploy: <https://litsync-3705f.web.app>
+Project: **litsync-3705f** · Website: <https://litsync.club> (also <https://litsync-3705f.web.app>)
 
 Deploys happen automatically in GitHub Actions every time something is merged
 to `main`. Nothing is installed on your computer, the repository is never
@@ -141,8 +141,10 @@ signed-in user itself. The scheduled reminder function is left private.
 that email-link sign-in is enabled (step 1.3 page, "Email/Password → Email
 link").
 
-**Using a custom domain.** Add it under Hosting, then add the same domain
-under Authentication → Settings → Authorized domains.
+**Custom domain.** `litsync.club` and `www.litsync.club` are connected under
+Firebase console → Hosting. Every deploy makes sure both are on the
+Authentication "authorized domains" list so sign-in works there. For a
+different domain, add it under Hosting and set `AUTH_DOMAINS` in the workflow.
 
 ## Local development
 
