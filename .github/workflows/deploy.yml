@@ -58,6 +58,10 @@ jobs:
           PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID || 'litsync-3705f' }}
           STRIPE_PRICE_ID: ${{ vars.STRIPE_PRICE_ID }}
           OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
+          # Site addresses that handle Google sign-in themselves (same-tab sign-in on phones).
+          # Only list an address after https://<address>/__/auth/handler is registered as a
+          # redirect address on the project's Google sign-in client. See app/DEPLOYMENT.md.
+          VITE_SAME_SITE_AUTH_HOSTS: ''
           VITE_RECAPTCHA_SITE_KEY: ${{ vars.VITE_RECAPTCHA_SITE_KEY }}
           VITE_GOOGLE_BOOKS_API_KEY: ${{ vars.VITE_GOOGLE_BOOKS_API_KEY }}
           VITE_BOOKSHOP_AFFILIATE_ID: ${{ vars.VITE_BOOKSHOP_AFFILIATE_ID }}

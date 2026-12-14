@@ -21,12 +21,26 @@ export type FirebaseClientEnv = {
   VITE_FIREBASE_EMULATOR_HOST?: string
   /** reCAPTCHA v3 site key. When set (and not on emulators) App Check is turned on. */
   VITE_RECAPTCHA_SITE_KEY?: string
+  /** Space-separated site addresses that handle Google sign-in themselves, e.g. `litsync.club`. */
+  VITE_SAME_SITE_AUTH_HOSTS?: string
 }
 
 // Ports match the `emulators` block in firebase.json.
 const EMULATOR_PORTS = { auth: 9099, firestore: 8080, functions: 5001 }
 
 let cached: FirebaseServices | null = null
+
+/**
+ * Picks the address that handles Google sign-in. When the site is open on one
+ * of its own listed addresses, sign-in stays on that address: the sign-in
+ * window shows the site's name, and phones can sign in without a pop-up.
+ * Each listed address needs `https://<address>/__/auth/handler` registered as
+ * a redirect address on the project's Google sign-in client first.
+ */
+export function resolveAuthDomain(configured: string, sameSiteHosts: string | undefined, hostname: string): string {
+  const hosts = (sameSiteHosts ?? '').split(/[\s,]+/).filter(Boolean)
+  return hosts.includes(hostname) ? hostname : configured
+}
 
 /**
  * Builds the Firebase client from Vite environment values. Throws a readable
@@ -38,7 +52,7 @@ export function getFirebaseServices(env: FirebaseClientEnv): FirebaseServices {
 
   const config = {
     apiKey: env.VITE_FIREBASE_API_KEY?.trim() ?? '',
-    authDomain: env.VITE_FIREBASE_AUTH_DOMAIN?.trim() ?? '',
+    authDomain: resolveAuthDomain(env.VITE_FIREBASE_AUTH_DOMAIN?.trim() ?? '', env.VITE_SAME_SITE_AUTH_HOSTS, typeof window === 'undefined' ? '' : window.location.hostname),
     projectId: env.VITE_FIREBASE_PROJECT_ID?.trim() ?? '',
     appId: env.VITE_FIREBASE_APP_ID?.trim() ?? '',
   }

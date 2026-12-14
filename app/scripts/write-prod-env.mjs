@@ -7,7 +7,7 @@ import { execSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-const OPTIONAL = ['VITE_RECAPTCHA_SITE_KEY', 'VITE_GOOGLE_BOOKS_API_KEY', 'VITE_BOOKSHOP_AFFILIATE_ID', 'VITE_PRO_PRICE_LABEL']
+const OPTIONAL = ['VITE_RECAPTCHA_SITE_KEY', 'VITE_GOOGLE_BOOKS_API_KEY', 'VITE_BOOKSHOP_AFFILIATE_ID', 'VITE_PRO_PRICE_LABEL', 'VITE_SAME_SITE_AUTH_HOSTS']
 
 /** Accepts every shape `firebase apps:sdkconfig --json` has used. */
 export function extractSdkConfig(output) {

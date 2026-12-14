@@ -146,6 +146,20 @@ Firebase console → Hosting. Every deploy makes sure both are on the
 Authentication "authorized domains" list so sign-in works there. For a
 different domain, add it under Hosting and set `AUTH_DOMAINS` in the workflow.
 
+**Google sign-in on phones (same-tab sign-in).** By default Google sign-in
+opens a pop-up, and on phones the original tab can be hard to find afterwards.
+To sign in within the same tab on `litsync.club`:
+
+1. Google Cloud console → APIs & Services → Credentials → under "OAuth 2.0
+   Client IDs" open **Web client (auto created by Google Service)**.
+2. Under "Authorized redirect URIs" add `https://litsync.club/__/auth/handler`
+   and save.
+3. In `.github/workflows/deploy.yml` set `VITE_SAME_SITE_AUTH_HOSTS: 'litsync.club'`
+   and merge.
+
+Do step 2 before step 3, or Google sign-in on `litsync.club` will show a
+"redirect_uri_mismatch" error until it is added.
+
 ## Local development
 
 ```bash

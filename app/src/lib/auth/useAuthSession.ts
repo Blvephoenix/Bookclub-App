@@ -3,7 +3,9 @@ import {
   GoogleAuthProvider,
   isSignInWithEmailLink,
   onAuthStateChanged,
+  getRedirectResult,
   reauthenticateWithPopup,
+  signInWithRedirect,
   sendSignInLinkToEmail,
   signInWithEmailLink,
   signInWithPopup,
@@ -57,6 +59,16 @@ function resolveSetup(): Setup {
   }
 }
 
+/**
+ * Phones and tablets lose the original tab when a sign-in pop-up closes, so they
+ * sign in within the same tab instead. That only works when this site's own
+ * address handles sign-in; otherwise the pop-up is the reliable option.
+ */
+function shouldSignInWithoutPopup(authDomain: string | undefined): boolean {
+  if (typeof window === 'undefined' || authDomain !== window.location.hostname) return false
+  return window.matchMedia?.('(pointer: coarse)').matches === true
+}
+
 function signInErrorMessage(cause: unknown): string | null {
   const code = typeof cause === 'object' && cause !== null && 'code' in cause ? String(cause.code) : ''
   // Closing the popup is a choice, not an error worth showing.
@@ -91,6 +103,12 @@ export function useAuthSession(): AuthSession {
   })
   // Bumped after profile edits, because Firebase mutates the same User object in place.
   const [, setProfileVersion] = useState(0)
+
+  useEffect(() => {
+    if (!services) return
+    // Reports a problem from a same-tab Google sign-in after the page comes back.
+    getRedirectResult(services.auth).catch((cause) => setActionError(signInErrorMessage(cause)))
+  }, [services])
 
   useEffect(() => {
     if (!services) return
@@ -133,6 +151,11 @@ export function useAuthSession(): AuthSession {
     try {
       const provider = new GoogleAuthProvider()
       provider.setCustomParameters({ prompt: 'select_account' })
+      if (shouldSignInWithoutPopup(services.auth.config.authDomain)) {
+        // The whole tab goes to Google and comes straight back, so nothing is left behind to find.
+        await signInWithRedirect(services.auth, provider)
+        return
+      }
       await signInWithPopup(services.auth, provider)
     } catch (cause) {
       setActionError(signInErrorMessage(cause))
