@@ -82,5 +82,13 @@ if [ "${STATUS}" -ne 0 ]; then
   fi
 fi
 
+# Sign-in only works on web addresses Firebase has been told about. Make sure
+# the custom domain is on that list. Not fatal: it can also be added by hand
+# under Authentication > Settings > Authorized domains.
+echo "==> Allowing sign-in on ${AUTH_DOMAINS:-litsync.club www.litsync.club}"
+AUTH_DOMAINS="${AUTH_DOMAINS:-litsync.club www.litsync.club}" PROJECT_ID="${PROJECT_ID}" \
+  ACCESS_TOKEN="$(gcloud auth print-access-token)" node scripts/ensure-auth-domains.mjs \
+  || echo "    Could not update the list automatically; add the domains in the Firebase console."
+
 echo
-echo "Done. The app is at https://${PROJECT_ID}.web.app"
+echo "Done. The app is at https://litsync.club (and https://${PROJECT_ID}.web.app)"
