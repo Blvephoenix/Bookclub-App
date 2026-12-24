@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { CommentThread } from '../comments/CommentThread'
 import { Icon } from '../ui/Icon'
 import { useConfirm } from '../ui/confirm'
 import { callFunction, canManageClub, friendlyError, useClubDoc, useClubMembers } from '../lib/club'
@@ -141,6 +142,7 @@ export function BookDetailPage({ services, club, currentUid }: BooksPageProps) {
         : <ReadHistory entries={entries} book={book} canManage={canManage} />}
 
       <ReviewSection services={services} clubId={club.clubId} bookId={book.id} bookTitle={book.title} currentUid={currentUid} members={members} />
+      <CommentThread services={services} club={club} currentUid={currentUid} target={`books/${book.id}`} title="Talk about it" placeholder="What are you thinking so far?" />
       <FindACopy book={book} />
       <DiscussionQuestions services={services} clubId={club.clubId} book={book} />
     </div>

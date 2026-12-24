@@ -5,6 +5,7 @@ import { canManageClub, daysUntilBirthday, formatBirthday, memberName, useClubDo
 import { formatEventDatePart } from '../lib/events'
 import { profileCompleteness } from '../lib/members'
 import { useClubCollection } from '../lib/useCollection'
+import { useLatestComments } from '../comments/data'
 import { Avatar } from '../ui/Avatar'
 import { Icon } from '../ui/Icon'
 import type { PageProps } from './types'
@@ -20,7 +21,7 @@ function Cover({ book }: { book?: BookDoc }) {
   return <span className="home-cover home-cover-blank" aria-hidden="true"><Icon name="book" size={26} /></span>
 }
 
-export function ClubHomePage({ services, club, currentUid, firstName, rsvp }: PageProps & { firstName: string; rsvp?: (eventId: string) => ReactNode }) {
+export function ClubHomePage({ services, club, currentUid, firstName, rsvp, dateNudge }: PageProps & { firstName: string; rsvp?: (eventId: string) => ReactNode; dateNudge?: ReactNode }) {
   const clubDoc = useClubDoc(services, club.clubId)
   const members = useClubMembers(services, club.clubId)
   const books = useClubCollection<BookDoc>(services, club.clubId, 'books')
@@ -28,6 +29,7 @@ export function ClubHomePage({ services, club, currentUid, firstName, rsvp }: Pa
   const events = useClubCollection<EventDoc>(services, club.clubId, 'events')
   const ideas = useClubCollection<IdeaDoc>(services, club.clubId, 'recommendations')
   const polls = useClubCollection<PollDoc>(services, club.clubId, 'polls')
+  const comments = useLatestComments(services, club.clubId, 4)
   const canManage = canManageClub(club)
 
   const bookById = useMemo(() => new Map((books ?? []).map((book) => [book.id, book])), [books])
@@ -59,6 +61,12 @@ export function ClubHomePage({ services, club, currentUid, firstName, rsvp }: Pa
     { done: events.length > 0, label: 'Plan your first gathering', to: '/events/new' },
     { done: Boolean(clubDoc?.currentBookId) || books.length > 0, label: 'Add the book you’re reading', to: '/books/current' },
   ] : []
+  // Only talk about things that still exist, so every line leads somewhere.
+  const conversation = comments.flatMap((comment) => {
+    const [kind, id] = comment.target.split('/')
+    const title = kind === 'books' ? bookById.get(id)?.title : events?.find((event) => event.id === id)?.title
+    return title ? [{ ...comment, title }] : []
+  }).slice(0, 3)
   const showSetup = setupSteps.some((step) => !step.done)
 
   return (
@@ -151,12 +159,30 @@ export function ClubHomePage({ services, club, currentUid, firstName, rsvp }: Pa
         </section>
       </div>
 
+      {dateNudge}
       {openPoll && (
         <Link className="nudge-card nudge-vote" to="/recommendations">
           <Icon name="vote" size={22} />
           <span><strong>{openPoll.title}</strong><small>A vote is open — have your say.</small></span>
           <Icon name="chevronRight" size={18} />
         </Link>
+      )}
+
+      {conversation.length > 0 && (
+        <section className="list-card">
+          <div className="list-card-heading"><h2><Icon name="message" size={20} /> What people are saying</h2></div>
+          <ul className="home-list home-comments">
+            {conversation.map((comment) => (
+              <li key={comment.id}>
+                <Avatar name={memberName(members, comment.uid)} photoURL={members?.find((member) => member.uid === comment.uid)?.photoURL} size="small" />
+                <span>
+                  <small><strong>{memberName(members, comment.uid)}</strong> on <Link to={`/${comment.target}#comments`}>{comment.title}</Link></small>
+                  <span className="home-comment-text">{comment.spoiler ? 'Contains spoilers. Open to read.' : comment.text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <div className="home-columns">

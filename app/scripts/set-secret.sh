@@ -4,14 +4,14 @@
 #
 #   bash <(curl -fsSL https://raw.githubusercontent.com/Blvephoenix/Bookclub-App/main/app/scripts/set-secret.sh) OPENROUTER_API_KEY
 #
-# Names: OPENROUTER_API_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET.
+# Names: OPENROUTER_API_KEY, EMAIL_API_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET.
 # Then run the "Deploy" workflow in GitHub (Actions tab) so the functions pick it up.
 set -euo pipefail
 PROJECT_ID="${PROJECT_ID:-litsync-3705f}"
 NAME="${1:-}"
 case "${NAME}" in
-  OPENROUTER_API_KEY|STRIPE_SECRET_KEY|STRIPE_WEBHOOK_SECRET) ;;
-  *) echo "Choose one of: OPENROUTER_API_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET"; exit 1 ;;
+  OPENROUTER_API_KEY|EMAIL_API_KEY|STRIPE_SECRET_KEY|STRIPE_WEBHOOK_SECRET) ;;
+  *) echo "Choose one of: OPENROUTER_API_KEY, EMAIL_API_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET"; exit 1 ;;
 esac
 printf 'Paste the value for %s and press Enter (it will not be shown): ' "${NAME}"
 read -rs VALUE

@@ -30,7 +30,7 @@ npm --prefix functions ci --no-audit --no-fund
 
 if [[ "${ONLY}" == *functions* ]]; then
   echo "==> Checking secrets exist"
-  for name in OPENROUTER_API_KEY STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET; do
+  for name in OPENROUTER_API_KEY EMAIL_API_KEY STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET; do
     if ! gcloud secrets describe "${name}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
       printf 'unset' | gcloud secrets create "${name}" --project="${PROJECT_ID}" --replication-policy=automatic --data-file=- >/dev/null
       echo "    created placeholder ${name}"
@@ -62,13 +62,12 @@ if [ "${STATUS}" -ne 0 ] && [ -z "${BLOCKED}" ]; then exit "${STATUS}"; fi
 if [[ "${ONLY}" == *functions* ]]; then
   # This project's organization forbids granting access to "everyone", so
   # Firebase cannot make the functions reachable from the website. Instead,
-  # switch off Google's caller check on the functions the website calls (each
-  # one still checks the signed-in user itself). Functions that only Google
-  # calls on a timer stay private. Running this again changes nothing.
+  # switch off Google's caller check on exactly the functions that browsers call
+  # (each one still checks who is asking). Functions that only Google calls on a
+  # timer are not on the list and stay private. Running this again changes nothing.
   echo "==> Making the functions reachable from the website"
-  PRIVATE_FUNCTIONS=" ${PRIVATE_FUNCTIONS:-sendeventreminders emulatorhealthcheck} "
-  for service in $(gcloud run services list --project="${PROJECT_ID}" --region="${REGION}" --format='value(metadata.name)'); do
-    case "${PRIVATE_FUNCTIONS}" in *" ${service} "*) echo "    ${service} (kept private)"; continue ;; esac
+  PUBLIC_FUNCTIONS="$(PROJECT_ID="${PROJECT_ID}" node scripts/public-functions.mjs)"
+  for service in ${PUBLIC_FUNCTIONS}; do
     gcloud run services update "${service}" --project="${PROJECT_ID}" --region="${REGION}" --no-invoker-iam-check --quiet >/dev/null
     echo "    ${service}"
   done

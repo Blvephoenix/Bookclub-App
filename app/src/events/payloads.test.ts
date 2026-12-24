@@ -1,11 +1,11 @@
 import { deleteField, serverTimestamp, Timestamp } from 'firebase/firestore'
 import { describe, expect, it } from 'vitest'
-import type { EventFields } from '../lib/events'
-import { eventCreatePayload, eventRecapPayload, eventStatusPayload, eventUpdatePayload, rsvpPayload } from './payloads'
+import type { ClubEvent, EventFields } from '../lib/events'
+import { eventCreatePayload, eventRecapPayload, eventStatusPayload, eventUpdatePayload, rsvpPayload, seriesUpdatePayload } from './payloads'
 
 const ALLOWED_EVENT_KEYS = [
   'title', 'startsAt', 'endsAt', 'timezone', 'venueName', 'venueAddress', 'onlineDetails', 'hostUid', 'notes', 'status',
-  'createdBy', 'createdAt', 'updatedAt', 'bookId', 'recap', 'bringNote',
+  'createdBy', 'createdAt', 'updatedAt', 'bookId', 'recap', 'bringNote', 'seriesId',
 ]
 const minimal: EventFields = {
   title: 'Tea', startsAt: new Date('2027-01-16T20:00:00Z'), timezone: 'America/New_York', venueName: '', venueAddress: '',
@@ -69,5 +69,23 @@ describe('rsvp payload', () => {
     expect(isServerTime(plain.updatedAt)).toBe(true)
     expect(rsvpPayload('maybe', ' lemon bars ')).toMatchObject({ status: 'maybe', bringing: 'lemon bars' })
     expect('bringing' in rsvpPayload('no', 'lemon bars')).toBe(false)
+  })
+})
+
+describe('seriesUpdatePayload', () => {
+  const original: ClubEvent = { id: 'a', title: 'Tea', startsAt: new Date('2027-02-14T20:00:00Z'), endsAt: new Date('2027-02-14T21:00:00Z'), timezone: 'America/New_York', venueName: 'Hall', notes: '', status: 'scheduled', createdBy: 'me', seriesId: 'a' }
+  const later: ClubEvent = { ...original, id: 'b', startsAt: new Date('2027-03-14T19:00:00Z'), endsAt: new Date('2027-03-14T20:00:00Z'), hostUid: 'dot' }
+  const same: EventFields = { ...minimal, title: 'Tea', startsAt: original.startsAt, endsAt: original.endsAt, venueName: 'Hall' }
+
+  it('copies only what changed and leaves day, host and book alone', () => {
+    expect(seriesUpdatePayload(original, same, later)).toBeNull()
+    expect(seriesUpdatePayload(original, { ...same, hostUid: 'ann', bookId: 'x' }, later)).toBeNull()
+    expect(seriesUpdatePayload(original, { ...same, venueName: 'Library' }, later)).toEqual({ venueName: 'Library', updatedAt: serverTimestamp() })
+  })
+  it('moves later dates to the new clock time, keeping it right after the clocks change', () => {
+    // 3:00 PM to 4:30 PM New York time; by March 14 the clocks have gone forward.
+    const changes = seriesUpdatePayload(original, { ...same, startsAt: new Date('2027-02-15T21:30:00Z'), endsAt: new Date('2027-02-15T23:00:00Z') }, later)!
+    expect((changes.startsAt as Timestamp).toDate().toISOString()).toBe('2027-03-14T20:30:00.000Z')
+    expect((changes.endsAt as Timestamp).toDate().toISOString()).toBe('2027-03-14T22:00:00.000Z')
   })
 })

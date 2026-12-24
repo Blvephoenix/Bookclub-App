@@ -273,3 +273,8 @@ textarea { font: inherit; }
 .person-card-title h2 { min-width: 0; overflow-wrap: anywhere; }
 .people-grid .chip, .chip-list .chip { max-width: 100%; overflow-wrap: anywhere; }
 .search-field input { min-width: 0; width: 100%; }
+.home-list.home-comments li > span:not(.avatar) { gap: 2px; }
+.home-comments small { font-size: .875rem; }
+.home-comments small a { color: var(--forest); font-weight: 600; }
+.home-comment-text { display: -webkit-box; overflow: hidden; color: var(--ink); -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+@media (min-width: 861px) { .page-header > .button-row { flex: 0 0 auto; flex-wrap: nowrap; } }

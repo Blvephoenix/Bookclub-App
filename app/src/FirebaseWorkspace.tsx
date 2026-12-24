@@ -24,6 +24,7 @@ const EventsPage = lazyPage(() => import('./EventsWorkspace').then((module) => (
 const EventDetailPage = lazyPage(() => import('./EventsWorkspace').then((module) => ({ default: module.EventDetailPage })))
 const EventEditorPage = lazyPage(() => import('./EventsWorkspace').then((module) => ({ default: module.EventEditorPage })))
 const NextEventRsvp = lazyPage(() => import('./events/NextEventRsvp').then((module) => ({ default: module.NextEventRsvp })))
+const DatePollNudge = lazyPage(() => import('./events/DatePolls').then((module) => ({ default: module.DatePollNudge })))
 const BooksPage = lazyPage(() => import('./BooksWorkspace').then((module) => ({ default: module.BooksPage })))
 const BookDetailPage = lazyPage(() => import('./BooksWorkspace').then((module) => ({ default: module.BookDetailPage })))
 const CurrentReadPage = lazyPage(() => import('./BooksWorkspace').then((module) => ({ default: module.CurrentReadPage })))
@@ -214,10 +215,21 @@ function SignedInWorkspace({ session, user }: { session: ReadyAuthSession; user:
     try { localStorage.setItem(storageKey, clubId) } catch { /* optional preference */ }
   }
 
+  // Links in emails name their club, so they open the right one for people in several clubs.
+  const location = useLocation()
+  const linkedClubId = new URLSearchParams(location.search).get('club')
+  const linkedClub = linkedClubId ? memberships?.find((membership) => membership.clubId === linkedClubId) : undefined
   const activeClub = useMemo(
-    () => memberships?.find((membership) => membership.clubId === activeClubId) ?? memberships?.[0] ?? null,
-    [activeClubId, memberships],
+    () => linkedClub ?? memberships?.find((membership) => membership.clubId === activeClubId) ?? memberships?.[0] ?? null,
+    [activeClubId, linkedClub, memberships],
   )
+  useEffect(() => {
+    if (!linkedClubId || memberships === null) return
+    if (linkedClub) selectClub(linkedClub.clubId)
+    const rest = new URLSearchParams(location.search)
+    rest.delete('club')
+    navigate({ pathname: location.pathname, search: rest.toString(), hash: location.hash }, { replace: true, state: location.state })
+  }, [linkedClubId, memberships]) // eslint-disable-line react-hooks/exhaustive-deps -- only when a link is opened
 
   if (membershipError) return <FullPageMessage title="We couldn’t load your clubs" detail="Check your internet connection, then refresh this page." />
   if (memberships === null) return <FullPageMessage title="Finding your clubs…" />
@@ -367,7 +379,7 @@ function AuthenticatedShell({ session, user, memberships, activeClub, onSelectCl
                 <Route path="/" element={<Navigate to="/home" replace />} />
                 <Route path="/finish-sign-in" element={<Navigate to="/home" replace />} />
                 <Route path="/sign-in" element={<Navigate to="/home" replace />} />
-                <Route path="/home" element={<ClubHomePage {...page} firstName={firstName} rsvp={(eventId) => <Suspense fallback={null}><NextEventRsvp {...page} eventId={eventId} /></Suspense>} />} />
+                <Route path="/home" element={<ClubHomePage {...page} firstName={firstName} rsvp={(eventId) => <Suspense fallback={null}><NextEventRsvp {...page} eventId={eventId} /></Suspense>} dateNudge={<Suspense fallback={null}><DatePollNudge {...page} /></Suspense>} />} />
                 <Route path="/events/new" element={<EventEditorPage {...page} />} />
                 <Route path="/events/:eventId/edit" element={<EventEditorPage {...page} />} />
                 <Route path="/events/:eventId" element={<EventDetailPage {...page} />} />

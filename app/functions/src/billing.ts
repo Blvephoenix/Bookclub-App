@@ -13,6 +13,7 @@ import {
   stripePriceId,
   usageMonthKey,
 } from './plan'
+import { EMAIL_API_KEY, emailEnabled } from './email'
 import { db, isEmulator, onlyKeys, payloadRecord, requireActiveMember, requireUid, requiredId } from './shared'
 
 const BILLING_NOT_READY = 'LitSync Pro is coming soon. Subscribing is not open yet.'
@@ -48,7 +49,7 @@ async function requireOwner(clubId: string, uid: string) {
   return membership
 }
 
-export const billingStatus = onCall({ secrets: [STRIPE_SECRET_KEY] }, async (request) => {
+export const billingStatus = onCall({ secrets: [STRIPE_SECRET_KEY, EMAIL_API_KEY] }, async (request) => {
   const uid = requireUid(request)
   const data = payloadRecord(request.data)
   onlyKeys(data, ['clubId'])
@@ -68,6 +69,7 @@ export const billingStatus = onCall({ secrets: [STRIPE_SECRET_KEY] }, async (req
     aiUsed: typeof aiCount === 'number' && aiCount > 0 ? Math.floor(aiCount) : 0,
     aiLimit: aiMonthlyLimit(plan),
     renewsAt,
+    emailEnabled: emailEnabled(),
   }
 })
 

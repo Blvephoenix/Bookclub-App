@@ -6,6 +6,7 @@ import type { FirebaseServices } from '../lib/firebase/client'
 import { countRsvps, myRsvpLabel } from '../lib/rsvp'
 import { Icon } from '../ui/Icon'
 import { useClubEvents, useEventRsvps } from './data'
+import { DatePollCard, StartDatePollForm, useOpenDatePolls } from './DatePolls'
 
 type PageProps = { services: FirebaseServices; club: ClubContext; currentUid: string }
 
@@ -66,6 +67,9 @@ export function EventsPage({ services, club, currentUid }: PageProps) {
   const [view, setView] = useState<'upcoming' | 'past'>('upcoming')
   const [now] = useState(() => Date.now())
   const canManage = canManageClub(club)
+  const datePolls = useOpenDatePolls(services, club.clubId)
+  const [asking, setAsking] = useState(false)
+  const [notice, setNotice] = useState('')
   const { upcoming, past } = splitEvents(events ?? [], now)
   const visible = view === 'upcoming' ? upcoming : past
 
@@ -77,8 +81,16 @@ export function EventsPage({ services, club, currentUid }: PageProps) {
           <h1>Gatherings</h1>
           <p className="page-intro">When and where {club.clubName} is meeting. Tap a gathering to say whether you’re coming.</p>
         </div>
-        {canManage && <Link className="button button-primary" to="/events/new"><Icon name="plus" size={18} /> Plan a gathering</Link>}
+        {canManage && (
+          <div className="button-row">
+            {!asking && <button className="button button-outline" type="button" onClick={() => { setAsking(true); setNotice('') }}><Icon name="calendar" size={18} /> Find a date</button>}
+            <Link className="button button-primary" to="/events/new"><Icon name="plus" size={18} /> Plan a gathering</Link>
+          </div>
+        )}
       </div>
+      {asking && <StartDatePollForm services={services} club={club} currentUid={currentUid} onDone={(message) => { setAsking(false); setNotice(message) }} />}
+      {notice && <p className="ev-success" role="status"><Icon name="check" size={16} /> {notice}</p>}
+      {datePolls?.map((poll) => <DatePollCard key={poll.id} services={services} club={club} currentUid={currentUid} members={members} canManage={canManage} poll={poll} />)}
 
       <div className="ev-tabs" role="group" aria-label="Which gatherings to show">
         <button type="button" aria-pressed={view === 'upcoming'} className={view === 'upcoming' ? 'is-active' : ''} onClick={() => setView('upcoming')}>Upcoming{events ? ` (${upcoming.length})` : ''}</button>

@@ -5,12 +5,12 @@ import '../marketing.css'
 
 const APP_PATH = '/sign-in'
 
-const features: { icon: IconName; title: string; text: string; soon?: boolean }[] = [
-  { icon: 'gift', title: 'Never guess at a gift again', text: 'Everyone shares their birthday, favorite treats, shops, and a wish list. It’s all there when you need a present.' },
-  { icon: 'calendar', title: 'Know who’s coming', text: 'Plan a gathering, see who’s in, who’s bringing what, and add it to your calendar with one tap.' },
+const features: { icon: IconName; title: string; text: string }[] = [
+  { icon: 'gift', title: 'Never guess at a gift again', text: 'Everyone shares their birthday, favorite treats, shops, and a wish list. Upcoming birthdays show on the home page.' },
+  { icon: 'calendar', title: 'Plan it once', text: 'Ask which dates suit everyone, set up the whole season, and see who’s coming and who’s bringing what.' },
   { icon: 'bookOpen', title: 'Pick the next book together', text: 'Suggest books, vote on what’s next, and keep a shelf of everything you’ve read with ratings from the group.' },
-  { icon: 'cake', title: 'Birthdays don’t sneak up', text: 'Upcoming birthdays show on the home page, with that person’s gift ideas one tap away.' },
-  { icon: 'heart', title: 'Secret Santa, sorted', text: 'People join, names are drawn, and each person sees only who they’re buying for.', soon: true },
+  { icon: 'message', title: 'Keep talking between meetings', text: 'Comment on a book or a gathering, and hide spoilers until people are ready for them.' },
+  { icon: 'heart', title: 'Secret Santa, sorted', text: 'People join, names are drawn, and each person sees only who they’re buying for.' },
   { icon: 'sparkles', title: 'A helping hand when you want it', text: 'Ask for gift ideas, discussion questions, or what to read next. Always optional.' },
 ]
 
@@ -61,7 +61,7 @@ export function MarketingPage() {
             {features.map((feature) => (
               <li key={feature.title}>
                 <span className="mk-feature-icon"><Icon name={feature.icon} size={22} /></span>
-                <h3>{feature.title}{feature.soon && <span className="mk-soon">Coming soon</span>}</h3>
+                <h3>{feature.title}</h3>
                 <p>{feature.text}</p>
               </li>
             ))}
@@ -85,7 +85,7 @@ export function MarketingPage() {
 
         <section className="mk-section mk-split mk-split-reverse">
           <div>
-            <p className="mk-eyebrow">Gift exchange <span className="mk-soon">Coming soon</span></p>
+            <p className="mk-eyebrow">Gift exchange</p>
             <h2>Draw names without the hat</h2>
             <p className="mk-lead">Start a Secret Santa, set a spending limit, and let people join. When names are drawn, each person sees their match and that person’s gift ideas. Nobody else can peek — not even the organizer.</p>
           </div>
@@ -116,7 +116,8 @@ export function MarketingPage() {
               <ul className="mk-checks">
                 <li><Icon name="check" size={18} /> Member pages and gift ideas</li>
                 <li><Icon name="check" size={18} /> Gatherings and replies</li>
-                <li><Icon name="check" size={18} /> Books, ratings, and voting</li>
+                <li><Icon name="check" size={18} /> Books, ratings, voting, and comments</li>
+                <li><Icon name="check" size={18} /> Secret Santa name drawing</li>
                 <li><Icon name="check" size={18} /> Birthday reminders on the home page</li>
                 <li><Icon name="check" size={18} /> 10 AI helper requests a month</li>
               </ul>
@@ -126,8 +127,6 @@ export function MarketingPage() {
               <h3>LitSync Pro <span className="mk-soon">Coming soon</span></h3>
               <p className="mk-price-note">One subscription covers the whole club. Members never pay.</p>
               <ul className="mk-checks">
-                <li><Icon name="lock" size={18} /> Secret Santa name drawing</li>
-                <li><Icon name="lock" size={18} /> Email reminders before each gathering</li>
                 <li><Icon name="lock" size={18} /> 300 AI helper requests a month</li>
               </ul>
             </article>

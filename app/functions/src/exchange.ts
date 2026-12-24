@@ -1,7 +1,6 @@
 import { randomInt } from 'node:crypto'
 import { Timestamp } from 'firebase-admin/firestore'
 import { HttpsError, onCall } from 'firebase-functions/v2/https'
-import { STRIPE_SECRET_KEY, effectivePlan } from './plan'
 import { db, onlyKeys, payloadRecord, requireUid, requiredId } from './shared'
 
 const MIN_PARTICIPANTS = 3
@@ -31,7 +30,7 @@ export function drawAssignments(participants: string[]): Map<string, string> {
   }
 }
 
-export const drawExchange = onCall({ secrets: [STRIPE_SECRET_KEY] }, async (request) => {
+export const drawExchange = onCall(async (request) => {
   const uid = requireUid(request)
   const data = payloadRecord(request.data)
   onlyKeys(data, ['clubId', 'exchangeId'])
@@ -55,9 +54,6 @@ export const drawExchange = onCall({ secrets: [STRIPE_SECRET_KEY] }, async (requ
     }
     const club = clubSnapshot.data()
     if (!club || club.status !== 'active') throw new HttpsError('not-found', 'This club is no longer available.')
-    if (effectivePlan(club) !== 'pro') {
-      throw new HttpsError('failed-precondition', 'Drawing names is part of LitSync Pro, which is coming soon.')
-    }
     const exchange = exchangeSnapshot.data()
     if (!exchange) throw new HttpsError('not-found', 'This gift exchange could not be found.')
     if (exchange.status !== 'signup') {

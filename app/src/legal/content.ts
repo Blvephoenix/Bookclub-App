@@ -33,7 +33,7 @@ export const privacyPolicy: LegalDocument = {
       list: [
         'Your name and email address, and your profile picture if you sign in with Google.',
         'What you choose to add to your profile: a few words about you, your general area, birthday (month and day, never the year), favorite books, treats, drinks, shops, hobbies, wish list, and things to avoid.',
-        'What you do in your club: gatherings, replies, books, ratings, votes, suggestions, recaps, and gift exchange hints.',
+        'What you do in your club: gatherings, replies, books, ratings, comments, votes, suggestions, recaps, and gift exchange hints.',
         'Basic technical records, such as error logs and how often the AI helper is used, to keep the service working and to prevent abuse.',
       ],
     },
@@ -52,6 +52,7 @@ export const privacyPolicy: LegalDocument = {
       list: [
         'Google (Firebase and Google Cloud) stores the data, in the United States, and handles sign-in and sign-in emails.',
         'OpenRouter, and the AI company it passes requests to, receive information only when someone presses an AI button. Gift suggestions send the interests, favorites, wish list, “about” text, and things to avoid from that member’s profile, but not their name, email, or birthday. Other AI features send the club’s name and description along with what the feature needs: book details, the text or notes you typed, a gathering’s title, date, and place, or members’ favorite genres and authors combined without names.',
+        'Resend delivers club emails, such as reminders and news about gatherings. It receives your email address and the message. You can stop these emails from any message or on your profile.',
         'Open Library, run by the Internet Archive, receives the words you type into a book or author search and provides cover pictures.',
       ],
     },
@@ -65,7 +66,7 @@ export const privacyPolicy: LegalDocument = {
     {
       heading: 'Keeping and deleting your information',
       body: [
-        'You can change or clear your profile at any time. When you leave a club, your profile, replies, ratings, and votes there are deleted. Books and ideas you added stay with the club, shown as from “a former member.”',
+        'You can change or clear your profile at any time. When you leave a club, your profile, replies, ratings, comments, and votes there are deleted. Books and ideas you added stay with the club, shown as from “a former member.”',
         'You can delete your account from the Account page. That removes your profile from every club, and erases any club where you were the only member.',
         'Backup copies are kept for up to 14 days, so deleted information can remain in them for that long.',
       ],

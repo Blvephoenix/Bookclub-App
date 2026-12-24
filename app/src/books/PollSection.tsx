@@ -5,6 +5,7 @@ import { Icon } from '../ui/Icon'
 import { useConfirm } from '../ui/confirm'
 import { callFunction, friendlyError } from '../lib/club'
 import type { FirebaseServices } from '../lib/firebase/client'
+import { notifyClub, useEmailEnabled } from '../lib/notify'
 import { describeBookBrief, sortBooksByTitle, type ClubBook } from '../lib/books'
 import { DEFAULT_POLL_TITLE, POLL_LIMITS, describeLeader, normalizePollDraft, pickWinner, sortPolls, tallyPoll, totalVotes, type Poll } from '../lib/polls'
 import { BookCover } from './BookCover'
@@ -70,6 +71,8 @@ function StartPollForm({ services, clubId, currentUid, books, recommendations, o
   }, [recommendations])
   const shortlisted = useMemo(() => [...new Set(recommendations.filter((idea) => idea.status === 'shortlisted').map((idea) => idea.bookId))], [recommendations])
   const [title, setTitle] = useState(DEFAULT_POLL_TITLE)
+  const emailEnabled = useEmailEnabled(services, clubId)
+  const [email, setEmail] = useState(true)
   const [selected, setSelected] = useState<string[]>(() => shortlisted.slice(0, POLL_LIMITS.maxBooks))
   const [showAll, setShowAll] = useState(ideaBookIds.length < POLL_LIMITS.minBooks)
   const [saving, setSaving] = useState(false)
@@ -92,7 +95,7 @@ function StartPollForm({ services, clubId, currentUid, books, recommendations, o
       // Keep the choices in a steady A–Z order no matter the order they were ticked.
       const ordered = sortedBooks.filter((book) => selected.includes(book.id)).map((book) => book.id)
       const draft = normalizePollDraft(title, ordered)
-      await addDoc(collection(services.firestore, 'clubs', clubId, 'polls'), {
+      const created = await addDoc(collection(services.firestore, 'clubs', clubId, 'polls'), {
         title: draft.title,
         bookIds: draft.bookIds,
         status: 'open',
@@ -100,6 +103,7 @@ function StartPollForm({ services, clubId, currentUid, books, recommendations, o
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       })
+      if (emailEnabled && email) await notifyClub(services, clubId, 'bookVote', created.id)
       onDone()
     } catch (cause) {
       setError(friendlyError(cause, 'We couldn’t start the vote. Please try again.'))
@@ -145,6 +149,7 @@ function StartPollForm({ services, clubId, currentUid, books, recommendations, o
         )}
         <p className="bk-quiet" role="status">{selected.length} chosen{atLimit ? ' — that’s the most a vote can have' : ''}</p>
       </fieldset>
+      {emailEnabled && <label className="bk-check"><input type="checkbox" checked={email} onChange={(event) => setEmail(event.target.checked)} /> <span>Email the club about this</span></label>}
       {error && <p className="auth-error" role="alert">{error}</p>}
       <div className="bk-form-actions">
         <button className="button button-primary" type="submit" disabled={saving || selected.length < POLL_LIMITS.minBooks}>{saving ? 'Starting…' : 'Start the vote'}</button>

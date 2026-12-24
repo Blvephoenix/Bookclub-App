@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { Link } from 'react-router-dom'
-import { callFunction, canManageClub, friendlyError, memberName, useBillingStatus, useClubMembers, type ClubMember } from '../lib/club'
+import { callFunction, canManageClub, friendlyError, memberName, useClubMembers, type ClubMember } from '../lib/club'
 import { Avatar } from '../ui/Avatar'
 import { useConfirm } from '../ui/confirm'
 import { Icon } from '../ui/Icon'
@@ -133,8 +133,6 @@ function ExchangeCard({ services, club, currentUid, exchange, members }: PagePro
   const [error, setError] = useState<string | null>(null)
   const canManage = canManageClub(club)
   const drawn = exchange.status === 'drawn'
-  const { status: billing } = useBillingStatus(services, club.clubId)
-  const locked = billing !== null && billing.plan !== 'pro'
 
   useEffect(() => onSnapshot(collection(services.firestore, ...basePath, 'participants'), (snapshot) => {
     const next = snapshot.docs.map((entry) => ({ uid: entry.id, wishNote: typeof entry.data().wishNote === 'string' ? entry.data().wishNote as string : '' }))
@@ -246,11 +244,9 @@ function ExchangeCard({ services, club, currentUid, exchange, members }: PagePro
 
       {canManage && (
         <div className="button-row exchange-admin">
-          {!drawn && !locked && <button className="button button-primary" type="button" disabled={busy || (participants?.length ?? 0) < 3} onClick={() => void draw()}><Icon name="sparkles" size={16} /> Draw names</button>}
-          {!drawn && locked && <button className="button button-primary" type="button" disabled><Icon name="lock" size={16} /> Draw names</button>}
+          {!drawn && <button className="button button-primary" type="button" disabled={busy || (participants?.length ?? 0) < 3} onClick={() => void draw()}><Icon name="sparkles" size={16} /> Draw names</button>}
           <button className="text-button" type="button" disabled={busy} onClick={() => void remove()}><Icon name="trash" size={14} /> Delete</button>
-          {!drawn && locked && <span className="field-help"><strong>Coming soon.</strong> Drawing names is part of LitSync Pro, which isn’t open for sign-ups yet. People can still join in the meantime.</span>}
-          {!drawn && !locked && (participants?.length ?? 0) < 3 && <span className="field-help">At least 3 people need to join before you can draw names.</span>}
+          {!drawn && (participants?.length ?? 0) < 3 && <span className="field-help">At least 3 people need to join before you can draw names.</span>}
         </div>
       )}
       {error && <p className="auth-error" role="alert">{error}</p>}

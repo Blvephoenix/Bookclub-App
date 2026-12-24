@@ -159,7 +159,7 @@ export function AccountPage({ session, uid }: { session: ReadyAuthSession; uid: 
   }
 
   async function deleteAccount() {
-    if (!(await confirm({ title: 'Delete your account?', message: 'You’ll be removed from every club. Books and ideas you added stay, shown as from “a former member.” This can’t be undone.', confirmLabel: 'Delete my account', danger: true }))) return
+    if (!(await confirm({ title: 'Delete your account?', message: 'You’ll be removed from every club, and your replies, ratings and comments are deleted. Books and ideas you added stay, shown as from “a former member.” This can’t be undone.', confirmLabel: 'Delete my account', danger: true }))) return
     setBusy(true)
     setError(null)
     setNeedsReauth(false)

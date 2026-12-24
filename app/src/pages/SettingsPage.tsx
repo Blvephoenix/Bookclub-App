@@ -222,7 +222,7 @@ function MembersSection({ services, club, currentUid }: PageProps) {
   }
 
   async function remove(member: ClubMember) {
-    if (!(await confirm({ title: `Remove ${member.displayName} from the club?`, message: 'They will lose access right away, and invitation links you’ve already shared won’t let them back in. Books and ideas they added stay, shown as from “a former member.”', confirmLabel: 'Remove', danger: true }))) return
+    if (!(await confirm({ title: `Remove ${member.displayName} from the club?`, message: 'They will lose access right away, and invitation links you’ve already shared won’t let them back in. Their replies, ratings and comments are deleted. Books and ideas they added stay, shown as from “a former member.”', confirmLabel: 'Remove', danger: true }))) return
     await run(async () => {
       await callFunction(services, 'removeClubMember', { clubId: club.clubId, memberUid: member.uid })
       setNotice(`${member.displayName} was removed.`)
@@ -244,7 +244,7 @@ function MembersSection({ services, club, currentUid }: PageProps) {
     const lastOne = isOwner && (members?.length ?? 0) === 1
     if (!(await confirm({
       title: `Leave ${club.clubName}?`,
-      message: lastOne ? 'You’re the only member, so the club will be put away. You can delete it for good from your account page.' : 'Your profile will be removed from this club. Books and ideas you added stay, shown as from “a former member.”',
+      message: lastOne ? 'You’re the only member, so the club will be put away. You can delete it for good from your account page.' : 'Your profile, replies, ratings and comments will be removed from this club. Books and ideas you added stay, shown as from “a former member.”',
       confirmLabel: 'Leave club',
       danger: true,
     }))) return
@@ -336,11 +336,9 @@ function PlanSection({ services, club }: PageProps) {
         <p className="settings-description">Your club has LitSync Pro{status.renewsAt ? ` — renews ${new Date(status.renewsAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}. Thank you for supporting the app!</p>
       ) : (
         <>
-          <p className="settings-description">The free plan covers everything your club needs day to day. <strong>LitSync Pro</strong> ({status.billingEnabled ? PRICE_LABEL : 'coming soon'} — one subscription for the whole club, members never pay) adds:</p>
+          <p className="settings-description">Gatherings, {status.emailEnabled && 'email reminders, '}books, voting, comments, gift ideas and Secret Santa are all free. <strong>LitSync Pro</strong> ({status.billingEnabled ? PRICE_LABEL : 'coming soon'} — one subscription for the whole club, members never pay) adds:</p>
           <ul className="plan-list">
             <li><Icon name="lock" size={16} /> 300 AI helper requests a month instead of 10</li>
-            <li><Icon name="lock" size={16} /> Secret Santa name drawing</li>
-            <li><Icon name="lock" size={16} /> Email reminders the day before each gathering</li>
           </ul>
         </>
       )}

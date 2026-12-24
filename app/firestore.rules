@@ -65,7 +65,7 @@ service cloud.firestore {
           'favoriteAuthors', 'favoriteBooks', 'genres', 'hobbies', 'about',
           'sharedLocationLabel', 'profileUpdatedAt',
           'birthdayMonth', 'birthdayDay', 'favoriteTreats', 'favoriteDrinks',
-          'favoriteStores', 'wishlist', 'giftAvoid', 'emailReminders'
+          'favoriteStores', 'wishlist', 'giftAvoid', 'emailReminders', 'emailUpdates'
         ])
         && data.keys().hasAll([
           'displayName', 'role', 'status', 'joinedAt', 'favoriteAuthors',
@@ -96,6 +96,7 @@ service cloud.firestore {
         && optionalList(data, 'wishlist', 30)
         && optionalList(data, 'giftAvoid', 20)
         && (!('emailReminders' in data) || data.emailReminders is bool)
+        && (!('emailUpdates' in data) || data.emailUpdates is bool)
         && data.profileUpdatedAt == request.time;
     }
 
@@ -103,7 +104,7 @@ service cloud.firestore {
       return data.keys().hasOnly([
           'title', 'startsAt', 'endsAt', 'timezone', 'venueName', 'venueAddress',
           'onlineDetails', 'hostUid', 'notes', 'status', 'createdBy', 'createdAt', 'updatedAt',
-          'bookId', 'recap', 'bringNote'
+          'bookId', 'recap', 'bringNote', 'seriesId'
         ])
         && data.keys().hasAll([
           'title', 'startsAt', 'timezone', 'venueName', 'notes', 'status', 'createdBy', 'createdAt', 'updatedAt'
@@ -123,6 +124,7 @@ service cloud.firestore {
         && optionalString(data, 'bookId', 200)
         && optionalString(data, 'recap', 6000)
         && optionalString(data, 'bringNote', 500)
+        && optionalString(data, 'seriesId', 60)
         && data.notes is string
         && data.notes.size() <= 4000
         && data.status in ['scheduled', 'cancelled']
@@ -249,6 +251,63 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function dateAt(options, index) {
+      return options.size() <= index || options[index] is timestamp;
+    }
+
+    // "When can you make it?" The dates are fixed once people may have answered,
+    // because answers refer to them by position.
+    function validDatePoll(data) {
+      return data.keys().hasOnly([
+          'title', 'options', 'timezone', 'status', 'createdBy', 'createdAt', 'updatedAt', 'chosen'
+        ])
+        && data.keys().hasAll(['title', 'options', 'timezone', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.options is list
+        && data.options.size() >= 2
+        && data.options.size() <= 8
+        && dateAt(data.options, 0) && dateAt(data.options, 1) && dateAt(data.options, 2) && dateAt(data.options, 3)
+        && dateAt(data.options, 4) && dateAt(data.options, 5) && dateAt(data.options, 6) && dateAt(data.options, 7)
+        && data.timezone is string
+        && data.timezone.size() <= 80
+        && data.status in ['open', 'closed']
+        && data.createdBy is string
+        && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time
+        && (!('chosen' in data) || (data.chosen is int && data.chosen >= 0 && data.chosen < data.options.size()));
+    }
+
+    function datePollData(clubId, pollId) {
+      return get(/databases/$(database)/documents/clubs/$(clubId)/datePolls/$(pollId)).data;
+    }
+
+    function validDateAnswer(data) {
+      return data.keys().hasOnly(['picks', 'updatedAt'])
+        && data.keys().hasAll(['picks', 'updatedAt'])
+        && data.picks is list
+        && data.picks.size() <= 8
+        && data.picks.hasOnly([0, 1, 2, 3, 4, 5, 6, 7])
+        && data.updatedAt == request.time;
+    }
+
+    // A comment belongs to one gathering or one book, named by `target`, e.g. "events/abc".
+    function validComment(data) {
+      return data.keys().hasOnly(['target', 'uid', 'text', 'spoiler', 'createdAt', 'editedAt'])
+        && data.keys().hasAll(['target', 'uid', 'text', 'createdAt'])
+        && data.target is string
+        && data.target.matches('^(events|books)/[^/]{1,200}$')
+        && data.uid is string
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 2000
+        && (!('spoiler' in data) || data.spoiler is bool)
+        && data.createdAt is timestamp
+        && (!('editedAt' in data) || data.editedAt is timestamp);
+    }
+
     // Clients only ever write an exchange that is still open for sign-up;
     // drawing names (status 'drawn' and drawnAt) is done by the drawExchange function.
     function validOpenExchange(data) {
@@ -319,7 +378,7 @@ service cloud.firestore {
             'displayName', 'photoURL', 'favoriteAuthors', 'favoriteBooks', 'genres',
             'hobbies', 'about', 'sharedLocationLabel', 'profileUpdatedAt',
             'birthdayMonth', 'birthdayDay', 'favoriteTreats', 'favoriteDrinks',
-            'favoriteStores', 'wishlist', 'giftAvoid', 'emailReminders'
+            'favoriteStores', 'wishlist', 'giftAvoid', 'emailReminders', 'emailUpdates'
           ])
           && validMemberProfile(request.resource.data);
       }
@@ -437,6 +496,48 @@ service cloud.firestore {
           allow delete: if isSelf(uid)
             && hasActiveMembership(clubId)
             && pollData(clubId, pollId).status == 'open';
+        }
+      }
+
+      match /comments/{commentId} {
+        allow get, list: if hasActiveMembership(clubId);
+        allow create: if hasActiveMembership(clubId)
+          && validComment(request.resource.data)
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && !('editedAt' in request.resource.data)
+          && exists(/databases/$(database)/documents/clubs/$(clubId)/$(request.resource.data.target.split('/')[0])/$(request.resource.data.target.split('/')[1]));
+        allow update: if hasActiveMembership(clubId)
+          && resource.data.uid == request.auth.uid
+          && validComment(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'spoiler', 'editedAt'])
+          && request.resource.data.editedAt == request.time;
+        // People can take back what they wrote; organizers can remove anything.
+        allow delete: if hasActiveMembership(clubId)
+          && (resource.data.uid == request.auth.uid || isClubAdmin(clubId));
+      }
+
+      match /datePolls/{pollId} {
+        allow get, list: if hasActiveMembership(clubId);
+        allow create: if isClubAdmin(clubId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.status == 'open'
+          && validDatePoll(request.resource.data);
+        allow update: if isClubAdmin(clubId)
+          && validDatePoll(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'status', 'chosen', 'updatedAt']);
+        allow delete: if isClubAdmin(clubId);
+
+        match /answers/{uid} {
+          allow get, list: if hasActiveMembership(clubId);
+          allow create, update: if isSelf(uid)
+            && hasActiveMembership(clubId)
+            && validDateAnswer(request.resource.data)
+            && datePollData(clubId, pollId).status == 'open';
+          allow delete: if isSelf(uid)
+            && hasActiveMembership(clubId)
+            && datePollData(clubId, pollId).status == 'open';
         }
       }
 

@@ -64,6 +64,8 @@ export type ClubMember = {
   giftAvoid: string[]
   /** false = the member opted out of reminder emails. */
   emailReminders: boolean
+  /** false = the member opted out of emails about new and changed plans, votes and comments. */
+  emailUpdates: boolean
 }
 
 function stringList(value: unknown): string[] {
@@ -92,6 +94,7 @@ export function memberFromData(uid: string, data: Record<string, unknown>): Club
     wishlist: stringList(data.wishlist),
     giftAvoid: stringList(data.giftAvoid),
     emailReminders: data.emailReminders !== false,
+    emailUpdates: data.emailUpdates !== false,
   }
 }
 
@@ -153,11 +156,13 @@ export function friendlyError(cause: unknown, fallback: string): string {
 
 export type BillingStatus = {
   plan: 'free' | 'pro'
-  /** false until the operator has connected Stripe; every club then gets Pro features. */
+  /** false until the operator has connected Stripe. */
   billingEnabled: boolean
   aiUsed: number
   aiLimit: number
   renewsAt: string | null
+  /** false until the operator has connected an email service. */
+  emailEnabled: boolean
 }
 
 export function useBillingStatus(services: FirebaseServices, clubId: string): { status: BillingStatus | null; refresh: () => void } {

@@ -1,142 +1,168 @@
-import { getAuth } from 'firebase-admin/auth'
-import { GrpcStatus, Timestamp } from 'firebase-admin/firestore'
+import { FieldPath, GrpcStatus, Timestamp } from 'firebase-admin/firestore'
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase-admin/firestore'
 import { logger } from 'firebase-functions'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
-import { STRIPE_SECRET_KEY, effectivePlan } from './plan'
+import { EMAIL_API_KEY, clean, emailClub, emailEnabled } from './email'
+import { formatDay, formatStart, whereText } from './eventText'
 import { db } from './shared'
 
 const HOUR_MS = 60 * 60 * 1000
 const WINDOW_START_HOURS = 20
 const WINDOW_END_HOURS = 28
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
+/** The club a record belongs to, or null when it isn't stored directly under one. */
+function clubOf(snapshot: QueryDocumentSnapshot) {
+  const clubRef = snapshot.ref.parent.parent
+  return clubRef && clubRef.parent.id === 'clubs' && clubRef.parent.parent === null ? clubRef : null
 }
 
-function text(value: unknown, max: number): string {
-  return typeof value === 'string' ? value.trim().slice(0, max) : ''
-}
-
-function formatStart(startsAt: Timestamp, timezone: unknown): string {
-  const options: Intl.DateTimeFormatOptions = { dateStyle: 'full', timeStyle: 'short' }
+/** Runs `send` once per occasion. A failed run gives the claim back so the next one can retry. */
+async function once(path: string, details: DocumentData, send: () => Promise<number>) {
+  const ref = db.doc(path)
   try {
-    return new Intl.DateTimeFormat('en-US', { ...options, timeZone: text(timezone, 80) || 'UTC' }).format(startsAt.toDate())
-  } catch {
-    return `${new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' }).format(startsAt.toDate())} UTC`
+    await ref.create({ ...details, createdAt: Timestamp.now() })
+  } catch (cause) {
+    if ((cause as { code?: number }).code === GrpcStatus.ALREADY_EXISTS) return
+    throw cause
   }
-}
-
-async function memberEmails(uids: string[]): Promise<Map<string, string>> {
-  const emails = new Map<string, string>()
-  for (let start = 0; start < uids.length; start += 100) {
-    const result = await getAuth().getUsers(uids.slice(start, start + 100).map((uid) => ({ uid })))
-    for (const user of result.users) {
-      if (user.email && !user.disabled) emails.set(user.uid, user.email)
-    }
-  }
-  return emails
-}
-
-function reminderMessage(clubName: string, event: DocumentData, bookTitle: string) {
-  const title = text(event.title, 120) || 'Book club meeting'
-  const when = formatStart(event.startsAt, event.timezone)
-  const details: Array<[string, string]> = [['When', when]]
-  const venue = [text(event.venueName, 160), text(event.venueAddress, 500)].filter(Boolean).join(', ')
-  if (venue) details.push(['Where', venue])
-  if (bookTitle) details.push(['Book', bookTitle])
-  const bringNote = text(event.bringNote, 500)
-  if (bringNote) details.push(['Please bring', bringNote])
-  const online = text(event.onlineDetails, 1000)
-  if (online) details.push(['Joining online', online])
-  const closing = 'You can let everyone know whether you are coming in LitSync.'
-  const footer = `You are getting this because you belong to ${clubName} on LitSync. You can turn reminder emails off on your profile page.`
-
-  return {
-    subject: `Reminder: ${title} is tomorrow`,
-    text: [
-      `A friendly reminder from ${clubName}: ${title} is coming up.`,
-      '',
-      ...details.map(([label, value]) => `${label}: ${value}`),
-      '',
-      closing,
-      '',
-      footer,
-    ].join('\n'),
-    html: [
-      `<p>A friendly reminder from <strong>${escapeHtml(clubName)}</strong>: <strong>${escapeHtml(title)}</strong> is coming up.</p>`,
-      '<p>',
-      details.map(([label, value]) => `<strong>${escapeHtml(label)}:</strong> ${escapeHtml(value).replace(/\n/g, '<br>')}`).join('<br>'),
-      '</p>',
-      `<p>${escapeHtml(closing)}</p>`,
-      `<p style="color:#666;font-size:13px">${escapeHtml(footer)}</p>`,
-    ].join(''),
+  try {
+    await ref.update({ sentCount: await send() })
+  } catch (cause) {
+    await ref.delete()
+    throw cause
   }
 }
 
 async function remindForEvent(eventSnapshot: QueryDocumentSnapshot) {
-  const clubRef = eventSnapshot.ref.parent.parent
-  // Only meetings stored directly under a club count; ignore any other collection named "events".
-  if (!clubRef || clubRef.parent.id !== 'clubs' || clubRef.parent.parent !== null) return
+  const clubRef = clubOf(eventSnapshot)
   const event = eventSnapshot.data()
-  if (event.status !== 'scheduled' || !(event.startsAt instanceof Timestamp)) return
-
+  if (!clubRef || event.status !== 'scheduled' || !(event.startsAt instanceof Timestamp)) return
   const club = (await clubRef.get()).data()
-  if (!club || club.status !== 'active' || effectivePlan(club) !== 'pro') return
+  if (!club || club.status !== 'active') return
 
-  const logRef = db.doc(`reminderLog/${clubRef.id}_${eventSnapshot.id}`)
-  if ((await logRef.get()).exists) return
-
-  const members = await clubRef.collection('members').where('status', '==', 'active').select('emailReminders').get()
-  const recipients = members.docs.filter((member) => member.data().emailReminders !== false).map((member) => member.id)
-  const emails = await memberEmails(recipients)
-  const bookId = text(event.bookId, 200)
-  const book = bookId && !bookId.includes('/') ? (await clubRef.collection('books').doc(bookId).get()).data() : undefined
-  const message = reminderMessage(text(club.name, 80) || 'your book club', event, text(book?.title, 300))
-
-  // Each email has a fixed ID per member and meeting and is only ever created,
-  // so a retried or overlapping run can never send the same reminder twice.
-  const writer = db.bulkWriter()
-  writer.onWriteError((error) => error.code !== GrpcStatus.ALREADY_EXISTS && error.failedAttempts < 3)
-  let failed = 0
-  for (const [uid, email] of emails) {
-    writer
-      .create(db.doc(`mail/${clubRef.id}_${eventSnapshot.id}_${uid}`), { to: [email], message, createdAt: Timestamp.now() })
-      .catch((error: { code?: number }) => {
-        if (error.code !== GrpcStatus.ALREADY_EXISTS) failed += 1
-      })
-  }
-  await writer.close()
-  if (failed > 0) throw new Error(`${failed} reminder emails could not be queued.`)
-  await logRef.set({
-    clubId: clubRef.id,
-    eventId: eventSnapshot.id,
-    startsAt: event.startsAt,
-    sentCount: emails.size,
-    createdAt: Timestamp.now(),
+  // The start time is part of the name, so a gathering moved to another day gets a fresh reminder.
+  const occasion = `${clubRef.id}_${eventSnapshot.id}_${event.startsAt.toMillis()}`
+  await once(`reminderLog/${occasion}`, { clubId: clubRef.id, eventId: eventSnapshot.id, startsAt: event.startsAt }, async () => {
+    const bookId = clean(event.bookId, 200)
+    const [replies, book] = await Promise.all([
+      eventSnapshot.ref.collection('rsvps').get(),
+      bookId && !bookId.includes('/') ? clubRef.collection('books').doc(bookId).get() : null,
+    ])
+    const replyOf = new Map(replies.docs.map((reply) => [reply.id, reply.data()]))
+    const title = clean(event.title, 120) || 'Book club gathering'
+    const details: Array<[string, string]> = [['When', formatStart(event.startsAt, event.timezone)]]
+    const where = whereText(event)
+    if (where) details.push(['Where', where])
+    const bookTitle = clean(book?.data()?.title, 300)
+    if (bookTitle) details.push(['Book', bookTitle])
+    const bringNote = clean(event.bringNote, 500)
+    if (bringNote) details.push(['Please bring', bringNote])
+    return emailClub({
+      clubId: clubRef.id,
+      club,
+      key: `reminder-${occasion}`,
+      preference: 'emailReminders',
+      build: (uid) => {
+        const reply = replyOf.get(uid)
+        if (reply?.status === 'no') return null
+        const bringing = clean(reply?.bringing, 120)
+        return {
+          subject: `Reminder: ${title}, ${formatDay(event.startsAt, event.timezone)}`,
+          intro: `“${title}” is coming up.`,
+          details: bringing ? [...details, ['You’re bringing', bringing]] : details,
+          paragraphs: [reply?.status === 'going' ? 'You said you’re going. See you there!' : reply?.status === 'maybe' ? 'You said maybe. Have you decided?' : 'You haven’t replied yet. Can you make it?'],
+          path: `/events/${eventSnapshot.id}`,
+          button: reply?.status === 'going' ? 'See the details' : 'Say if you’re coming',
+        }
+      },
+    })
   })
 }
 
-export const sendEventReminders = onSchedule({ schedule: 'every 60 minutes', secrets: [STRIPE_SECRET_KEY] }, async () => {
-  const now = Date.now()
+export async function runEventReminders(now = Date.now()) {
+  if (!emailEnabled()) return
   const upcoming = await db.collectionGroup('events')
     .where('startsAt', '>=', Timestamp.fromMillis(now + WINDOW_START_HOURS * HOUR_MS))
     .where('startsAt', '<=', Timestamp.fromMillis(now + WINDOW_END_HOURS * HOUR_MS))
     .get()
-
   for (const eventSnapshot of upcoming.docs) {
     try {
       await remindForEvent(eventSnapshot)
     } catch (cause) {
-      logger.error('A meeting reminder could not be prepared.', {
-        eventPath: eventSnapshot.ref.path,
-        reason: cause instanceof Error ? cause.message : 'unknown',
-      })
+      logger.error('A gathering reminder could not be sent.', { eventPath: eventSnapshot.ref.path, reason: cause instanceof Error ? cause.message : 'unknown' })
     }
   }
-})
+}
+
+/** The day before each gathering. */
+export const sendEventReminders = onSchedule({ schedule: 'every 60 minutes', secrets: [EMAIL_API_KEY] }, () => runEventReminders())
+
+type DigestComment = { uid: string; author: string; target: string; text: string; createdAt: number }
+
+/** One email a day at most, listing what other members wrote since yesterday. */
+export async function runCommentDigest(now = Date.now()) {
+  if (!emailEnabled()) return
+  const day = new Date(now).toISOString().slice(0, 10)
+  const recent = await db.collectionGroup('comments').where('createdAt', '>=', Timestamp.fromMillis(now - 24 * HOUR_MS)).get()
+  const byClub = new Map<string, QueryDocumentSnapshot[]>()
+  for (const comment of recent.docs) {
+    const clubRef = clubOf(comment)
+    if (clubRef) byClub.set(clubRef.id, [...(byClub.get(clubRef.id) ?? []), comment])
+  }
+  for (const [clubId, snapshots] of byClub) {
+    try {
+      const clubRef = db.doc(`clubs/${clubId}`)
+      const club = (await clubRef.get()).data()
+      if (!club || club.status !== 'active') continue
+      await once(`digestLog/${clubId}_${day}`, { clubId }, async () => {
+        const targets = [...new Set(snapshots.map((entry) => clean(entry.data().target, 220)).filter((target) => /^(events|books)\/[^/]+$/.test(target)))]
+        const [targetDocs, members] = await Promise.all([
+          targets.length ? db.getAll(...targets.map((target) => clubRef.collection(target.split('/')[0]).doc(target.split('/')[1]))) : [],
+          clubRef.collection('members').where('status', '==', 'active').select(new FieldPath('displayName')).get(),
+        ])
+        const titles = new Map(targetDocs.filter((entry) => entry.exists).map((entry) => [`${entry.ref.parent.id}/${entry.id}`, clean(entry.data()?.title, 120)]))
+        const names = new Map(members.docs.map((member) => [member.id, clean(member.data().displayName, 80)]))
+        const comments: DigestComment[] = snapshots.map((entry) => entry.data())
+          .filter((data) => titles.has(data.target) && names.has(data.uid))
+          .map((data) => ({
+            uid: data.uid,
+            author: names.get(data.uid) || 'A member',
+            target: data.target,
+            text: data.spoiler === true ? '(contains spoilers, so it’s hidden here)' : shorten(clean(data.text, 2000)),
+            createdAt: data.createdAt.toMillis(),
+          }))
+          .sort((left, right) => left.createdAt - right.createdAt)
+        return emailClub({
+          clubId,
+          club,
+          key: `digest-${clubId}-${day}`,
+          preference: 'emailUpdates',
+          build: (uid) => {
+            const others = comments.filter((comment) => comment.uid !== uid)
+            if (others.length === 0) return null
+            const about = [...new Set(others.map((comment) => comment.target))]
+            return {
+              subject: others.length === 1 ? `${others[0].author} commented on ${titles.get(others[0].target)}` : `${others.length} new comments in ${clean(club.name, 80)}`,
+              intro: 'Here’s what people have been saying since yesterday.',
+              paragraphs: about.slice(0, 5).map((target) => [
+                `${titles.get(target)}`,
+                ...others.filter((comment) => comment.target === target).slice(-4).map((comment) => `• ${comment.author}: ${comment.text}`),
+              ].join('\n')),
+              path: `/${about[0]}`,
+              button: 'Join the conversation',
+            }
+          },
+        })
+      })
+    } catch (cause) {
+      logger.error('A comment digest could not be sent.', { clubId, reason: cause instanceof Error ? cause.message : 'unknown' })
+    }
+  }
+}
+
+function shorten(text: string): string {
+  const line = text.replace(/\s+/g, ' ')
+  return line.length > 160 ? `${line.slice(0, 159).trimEnd()}…` : line
+}
+
+export const sendCommentDigest = onSchedule({ schedule: '30 9 * * *', timeZone: 'America/New_York', secrets: [EMAIL_API_KEY] }, () => runCommentDigest())
