@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "typecheck": "tsc -b",
-    "test": "vitest run && node --test scripts/write-prod-env.test.mjs",
+    "test": "vitest run && node --test scripts/write-prod-env.test.mjs scripts/only-blocked-by-org.test.mjs",
     "preview": "vite preview",
     "functions:build": "npm --prefix functions run build",
     "firebase:emulators": "npm run functions:build && npx --yes firebase-tools@15.37.0 emulators:start --project demo-book-club-local --only auth,firestore,functions",

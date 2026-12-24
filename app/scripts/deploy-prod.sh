@@ -56,8 +56,9 @@ set +e
 STATUS="${PIPESTATUS[0]}"
 set -e
 
-BLOCKED="$(sed -n 's/.*Failed to set invoker function \([A-Za-z0-9_]*\) in region.*/\1/p' "${LOG}" | sort -u)"
-if [ "${STATUS}" -ne 0 ] && [ -z "${BLOCKED}" ]; then exit "${STATUS}"; fi
+# The organization's policy makes Firebase stop after deploying a new function.
+# That one case is handled below; every other failure ends the deploy here.
+if [ "${STATUS}" -ne 0 ] && ! node scripts/only-blocked-by-org.mjs "${LOG}"; then exit "${STATUS}"; fi
 
 if [[ "${ONLY}" == *functions* ]]; then
   # This project's organization forbids granting access to "everyone", so
