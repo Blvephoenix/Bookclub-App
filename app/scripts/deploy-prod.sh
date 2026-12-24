@@ -103,6 +103,11 @@ if [[ "${ONLY}" == *firestore* ]]; then
   fi
 fi
 
+if [[ "${ONLY}" == *functions* ]]; then
+  echo "==> Checking club emails"
+  PROJECT_ID="${PROJECT_ID}" bash scripts/check-email.sh || echo "::warning::Club emails are not working yet (see above)."
+fi
+
 if [[ "${ONLY}" == *hosting* ]]; then
   # Looks at the public site the way a visitor would and reports what it finds.
   echo "==> Checking the live site"

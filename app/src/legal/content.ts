@@ -1,27 +1,23 @@
 /**
- * Privacy policy and terms. DRAFT: the pages stay hidden (no routes, no links)
- * until `operator` and `contactEmail` are filled in, which should only happen
- * once the owner has read and approved the wording below.
+ * Privacy policy and terms, published at /privacy and /terms. Keep them true:
+ * when the app starts keeping, showing or sending something new, change the
+ * wording here and the `updated` date with it.
  */
 export const LEGAL = {
   /** Who runs LitSync: a person's or company's name. */
-  operator: '',
+  operator: 'Skwirls Ventures LLC',
   /** Public address for privacy questions. */
-  contactEmail: '',
-  /** US state whose law applies to the terms, e.g. "Texas". */
-  state: '',
+  contactEmail: 'support@skwirls.com',
+  /** US state whose law applies to the terms. */
+  state: 'Delaware',
   /** Shown as "Last updated". */
-  updated: '',
+  updated: 'December 24, 2026',
 }
-
-export const legalPagesReady = Boolean(LEGAL.operator && LEGAL.contactEmail && LEGAL.state && LEGAL.updated)
 
 export type LegalSection = { heading: string; body: string[]; list?: string[] }
 export type LegalDocument = { title: string; intro: string; sections: LegalSection[] }
 
-const operator = LEGAL.operator || '[YOUR NAME OR COMPANY]'
-const contact = LEGAL.contactEmail || '[CONTACT EMAIL]'
-const state = LEGAL.state || '[YOUR STATE]'
+const { operator, contactEmail: contact, state } = LEGAL
 
 export const privacyPolicy: LegalDocument = {
   title: 'Privacy policy',
