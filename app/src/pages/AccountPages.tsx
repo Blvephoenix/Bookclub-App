@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { ReadyAuthSession } from '../lib/auth/useAuthSession'
 import { callFunction, friendlyError } from '../lib/club'
 import type { FirebaseServices } from '../lib/firebase/client'
+import { bringProfile, fullestProfile, ownProfiles, type OwnProfile } from '../lib/otherClubs'
 import { extractInviteToken, readInviteFromLocation } from '../lib/invitations'
 import { useConfirm } from '../ui/confirm'
 import { Icon } from '../ui/Icon'
@@ -28,6 +29,30 @@ function NameField({ value, onChange }: { value: string; onChange: (value: strin
   )
 }
 
+/** Offers to copy an existing profile into the club being joined or started. */
+function useProfileToBring(session: ReadyAuthSession) {
+  const [profile, setProfile] = useState<OwnProfile | null>(null)
+  const [bring, setBring] = useState(true)
+  const { services, user } = session
+  const uid = user?.uid
+  useEffect(() => {
+    if (!uid) return
+    let cancelled = false
+    ownProfiles(services, uid).then((profiles) => { if (!cancelled) setProfile(fullestProfile(profiles)) }, () => undefined)
+    return () => { cancelled = true }
+  }, [services, uid])
+  return {
+    field: profile && (
+      <div>
+        <label className="checkbox-label"><input type="checkbox" checked={bring} onChange={(event) => setBring(event.target.checked)} /> Bring my profile from {profile.clubName}</label>
+        <p className="field-help">Your birthday, favorites and gift ideas. Members of the new club will be able to see them.</p>
+      </div>
+    ),
+    /** Joining has already worked by now, so a failed copy is not worth an error: they can fill it in by hand. */
+    copyTo: async (clubId: string) => { if (profile && bring && uid) await bringProfile(services, clubId, uid, profile).catch(() => undefined) },
+  }
+}
+
 export function CreateClubForm({ session, onCreated }: { session: ReadyAuthSession; onCreated: (clubId: string) => void }) {
   const navigate = useNavigate()
   const needsName = !session.user?.displayName
@@ -36,6 +61,7 @@ export function CreateClubForm({ session, onCreated }: { session: ReadyAuthSessi
   const [description, setDescription] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const ownProfile = useProfileToBring(session)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -48,6 +74,7 @@ export function CreateClubForm({ session, onCreated }: { session: ReadyAuthSessi
         description: description.trim(),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       })
+      await ownProfile.copyTo(result.clubId)
       onCreated(result.clubId)
       navigate('/home')
     } catch (cause) {
@@ -66,6 +93,7 @@ export function CreateClubForm({ session, onCreated }: { session: ReadyAuthSessi
         <input id="firebase-club-name" autoComplete="off" maxLength={80} minLength={2} required value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. The Sunday Book Circle" />
         <label htmlFor="firebase-club-description">A little about your club <span className="optional-label">OPTIONAL</span></label>
         <textarea id="firebase-club-description" maxLength={300} rows={3} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="When you meet, what you like to read…" />
+        {ownProfile.field}
         {error && <p role="alert" className="auth-error">{error}</p>}
         <button className="button button-primary" disabled={saving} type="submit">{saving ? 'Creating…' : 'Create private club'}</button>
       </form>
@@ -81,6 +109,7 @@ export function JoinClubForm({ session, onJoined }: { session: ReadyAuthSession;
   const [token, setToken] = useState(() => readInviteFromLocation())
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const ownProfile = useProfileToBring(session)
   const cameWithInvite = useState(() => Boolean(readInviteFromLocation()))[0]
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -90,6 +119,7 @@ export function JoinClubForm({ session, onJoined }: { session: ReadyAuthSession;
     try {
       if (needsName) await session.setDisplayName(yourName)
       const result = await callFunction<{ token: string }, { clubId: string }>(session.services, 'redeemClubInvitation', { token: extractInviteToken(token) })
+      await ownProfile.copyTo(result.clubId)
       onJoined(result.clubId)
       navigate('/home')
     } catch (cause) {
@@ -108,6 +138,7 @@ export function JoinClubForm({ session, onJoined }: { session: ReadyAuthSession;
           <label htmlFor="firebase-invite-token">Invitation link</label>
           <input id="firebase-invite-token" autoComplete="off" required value={token} onChange={(event) => setToken(event.target.value)} placeholder="Paste your invitation here" />
         </div>
+        {ownProfile.field}
         {error && <p role="alert" className="auth-error">{error}</p>}
         <button className="button button-primary" disabled={saving} type="submit">{saving ? 'Joining…' : 'Join the club'}</button>
       </form>

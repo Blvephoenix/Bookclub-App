@@ -488,6 +488,72 @@ if (/lovely slow start/.test(memberDigest.text) || !/lovely slow start/.test(own
   throw new Error(`The comment round-up showed the wrong things: ${ownerDigest.text}`)
 }
 
+// Birthday a week ahead: members and people without an account, never the birthday person, once a year.
+const weekAhead = new Date(Date.now() + 7 * 24 * HOUR)
+const birthday = { birthdayMonth: weekAhead.getUTCMonth() + 1, birthdayDay: weekAhead.getUTCDate() }
+const ruthRef = adminDb.doc(`clubs/${club.clubId}/people/ruth`)
+await ruthRef.set({ displayName: 'Ruth Without', ...birthday, favoriteTreats: ['Fudge'], wishlist: ['Bird feeder'], about: 'Gardener', addedBy: ownerUid, createdAt: contributionTimestamp, updatedAt: contributionTimestamp })
+await adminDb.doc(`clubs/${club.clubId}/members/${goingUid}`).update({ ...birthday, displayName: 'Gwen Going' })
+await adminDb.doc(`clubs/${club.clubId}/members/${optedOutUid}`).update({ emailBirthdays: false })
+const { runBirthdayHeadsUp } = requireFunctions('./lib/reminders.js')
+await runBirthdayHeadsUp()
+await runBirthdayHeadsUp()
+const birthdayMail = (await outbox()).filter((email) => email.key.startsWith('birthday-'))
+expectSame(sentTo(birthdayMail.filter((email) => /Ruth/.test(email.subject))), [goingUid, memberUid, ownerUid].sort(), 'Heads-up about someone without an account')
+expectSame(sentTo(birthdayMail.filter((email) => /Gwen/.test(email.subject))), [memberUid, ownerUid].sort(), 'Heads-up about a member, but not to them')
+if (!birthdayMail.some((email) => /Fudge/.test(email.text) && /Bird feeder/.test(email.text))) throw new Error('The birthday email left out the gift ideas.')
+
+// ---- Couples are kept apart, and impossible rules are explained ----
+const coupleRef = adminDb.doc(`clubs/${club.clubId}/exchanges/couples`)
+const everyone = [ownerUid, memberUid, goingUid, optedOutUid]
+await coupleRef.set({ name: 'Couples', budget: '', exchangeDate: '', notes: '', status: 'signup', createdBy: ownerUid, createdAt: contributionTimestamp, updatedAt: contributionTimestamp })
+await Promise.all(everyone.map((uid) => coupleRef.collection('participants').doc(uid).set(participantRecord)))
+await coupleRef.collection('settings').doc('exclusions').set({ pairs: [memberUid, goingUid, optedOutUid].map((uid) => ({ a: ownerUid, b: uid })), updatedAt: contributionTimestamp })
+const impossible = await callFunction('drawExchange', { clubId: club.clubId, exchangeId: 'couples' }, ownerToken)
+if (impossible.body.error?.status !== 'FAILED_PRECONDITION' || !/kept apart/.test(impossible.body.error.message)) throw new Error(`Impossible rules were not explained: ${JSON.stringify(impossible.body)}`)
+for (let round = 0; round < 6; round += 1) {
+  await coupleRef.update({ status: 'signup' })
+  await coupleRef.collection('settings').doc('exclusions').set({ pairs: [{ a: ownerUid, b: memberUid }], updatedAt: contributionTimestamp })
+  const drawnCouples = await callFunction('drawExchange', { clubId: club.clubId, exchangeId: 'couples' }, ownerToken)
+  const matched = new Map((await coupleRef.collection('assignments').get()).docs.map((entry) => [entry.id, entry.data().recipientUid]))
+  if (!drawnCouples.response.ok || matched.get(ownerUid) === memberUid || matched.get(memberUid) === ownerUid || new Set(matched.values()).size !== 4) {
+    throw new Error(`Couples were matched with each other: ${JSON.stringify([...matched])}`)
+  }
+}
+
+// ---- Gift plans and pages for people without an account ----
+const plansFor = (id) => adminDb.collection(`clubs/${club.clubId}/gifting/${id}/notes`)
+const planRecord = (uid, text) => ({ uid, text, getting: true, createdAt: contributionTimestamp })
+await Promise.all([
+  plansFor('ruth').doc('feeder').set(planRecord(memberUid, 'Bird feeder')),
+  plansFor(ownerUid).doc('by-member').set(planRecord(memberUid, 'For the owner')),
+  plansFor(ownerUid).doc('by-going').set(planRecord(goingUid, 'Also for the owner')),
+  plansFor(memberUid).doc('by-owner').set(planRecord(ownerUid, 'For the member')),
+])
+const ruthInvite = await callFunction('createClubInvitation', { clubId: club.clubId, personId: 'ruth' }, ownerToken)
+const ruthToken = await createSyntheticAccount('emulator-ruth@example.test')
+const ruthUid = uidFromIdToken(ruthToken)
+const ruthJoined = await callFunction('redeemClubInvitation', { token: ruthInvite.body.result?.token }, ruthToken)
+const ruthProfile = (await adminDb.doc(`clubs/${club.clubId}/members/${ruthUid}`).get()).data()
+expectSame([ruthJoined.response.ok, ruthProfile?.role, ruthProfile?.wishlist, ruthProfile?.about, ruthProfile?.birthdayMonth, (await ruthRef.get()).exists, (await plansFor(ruthUid).get()).docs.map((note) => note.data().text), (await plansFor('ruth').get()).size],
+  [true, 'member', ['Bird feeder'], 'Gardener', birthday.birthdayMonth, false, ['Bird feeder'], 0], 'Joining with a personal invitation takes over the page')
+
+const noraRef = adminDb.doc(`clubs/${club.clubId}/people/nora`)
+await noraRef.set({ displayName: 'Nora', about: 'From the page', hobbies: ['Chess'], addedBy: ownerUid, createdAt: contributionTimestamp, updatedAt: contributionTimestamp })
+await Promise.all([plansFor('nora').doc('a').set(planRecord(memberUid, 'Chess set')), plansFor('nora').doc('b').set(planRecord(ruthUid, 'Written by herself'))])
+const mergeByMember = await callFunction('mergePerson', { clubId: club.clubId, personId: 'nora', memberUid: ruthUid }, memberToken)
+const mergeByOwner = await callFunction('mergePerson', { clubId: club.clubId, personId: 'nora', memberUid: ruthUid }, ownerToken)
+const merged = (await adminDb.doc(`clubs/${club.clubId}/members/${ruthUid}`).get()).data()
+expectSame([mergeByMember.body.error?.status, mergeByOwner.response.ok, merged.about, merged.hobbies, (await noraRef.get()).exists, (await plansFor(ruthUid).get()).docs.map((note) => note.data().text).sort()],
+  ['PERMISSION_DENIED', true, 'Gardener', ['Chess'], false, ['Bird feeder', 'Chess set']], 'Combining a page with a member fills only the gaps')
+const ideasSeenBy = async (token) => {
+  const answer = await callFunction('aiAssist', { clubId: club.clubId, kind: 'giftIdeas', memberUid: ruthUid }, token)
+  if (!answer.response.ok) throw new Error(`Gift ideas failed: ${JSON.stringify(answer.body)}`)
+  return answer.body.result.result.ideas.some((idea) => idea.title === 'Bird feeder')
+}
+expectSame([await ideasSeenBy(ownerToken), await ideasSeenBy(ruthToken)], [false, true], 'Gift ideas should skip what is already planned, without giving it away to the person')
+await callFunction('leaveClub', { clubId: club.clubId }, ruthToken)
+
 // "Stop emails": opening the link only asks, a bad link does nothing, the button works.
 const stopUrl = goingMail.headers['List-Unsubscribe'].slice(1, -1)
 const goingRef = adminDb.doc(`clubs/${club.clubId}/members/${goingUid}`)
@@ -548,6 +614,8 @@ if (removedProfile.exists
 }
 
 const leftoverPaths = [
+  `clubs/${club.clubId}/gifting/${ownerUid}/notes/by-member`,
+  `clubs/${club.clubId}/gifting/${memberUid}/notes/by-owner`,
   `clubs/${club.clubId}/comments/by-member`,
   `clubs/${club.clubId}/datePolls/synthetic-dates/answers/${memberUid}`,
   `clubs/${club.clubId}/events/member-event/rsvps/${memberUid}`,
@@ -561,6 +629,7 @@ if (leftovers.some((entry) => entry.exists)) {
   throw new Error(`Member removal left personal records behind: ${leftoverPaths.filter((_, index) => leftovers[index].exists).join(', ')}`)
 }
 const keptPaths = [
+  `clubs/${club.clubId}/gifting/${ownerUid}/notes/by-going`,
   `clubs/${club.clubId}/comments/by-going`,
   `clubs/${club.clubId}/events/member-event/rsvps/${ownerUid}`,
   `clubs/${club.clubId}/reviews/member-book_${ownerUid}`,
@@ -688,4 +757,4 @@ if ((await adminDb.doc(`users/${uidFromIdToken(ownerToken)}`).get()).exists) {
 }
 await adminApp.delete()
 
-console.log('Emulator smoke checks passed: multi-club Auth, invite lifecycle/concurrency, club details and member roles, billing status, gift-exchange draws, AI helper demo answers and usage limits, reminders, notices, comment round-ups and unsubscribing, member removal/anonymization/cleanup, owner-transfer/archive safeguards, explicit archived-club deletion, and account-wide deletion.')
+console.log('Emulator smoke checks passed: multi-club Auth, invite lifecycle/concurrency, club details and member roles, billing status, gift-exchange draws, AI helper demo answers and usage limits, reminders, notices, comment round-ups, birthday heads-ups and unsubscribing, couples kept apart, gift plans and people without an account, member removal/anonymization/cleanup, owner-transfer/archive safeguards, explicit archived-club deletion, and account-wide deletion.')

@@ -4,8 +4,8 @@ A private home for a book club: who's in it, what they like, what you're reading
 
 ## What's in the app
 
-- **Members and gift ideas** – each member's birthday (no year), favorite treats, drinks, shops, wish list and things to avoid, plus reading tastes. Birthdays coming up appear on Home.
-- **Gift exchange** – Secret Santa sign-up and a one-tap draw; each person can see only their own match.
+- **Members and gift ideas** – each member's birthday (no year), favorite treats, drinks, shops, wish list and things to avoid, plus reading tastes. Gift plans on each page show the rest of the club who is getting what, and are hidden from the person they're about. Organizers can keep pages for people without an account, who take them over if they join. One profile can be used in several clubs.
+- **Gift exchange** – Secret Santa sign-up and a one-tap draw that keeps couples apart and avoids repeating last time's matches; each person can see only their own.
 - **Gatherings** – RSVP, "I'm bringing…", host suggestions, repeating dates, "when can you make it?" date polls, add-to-calendar, comments, a recap afterwards, email reminders and change notices.
 - **Books** – live book and author search (Open Library, free; ISBN works too), current read, ratings and one-line reviews, comments with hidden spoilers, voting on the next book, year in review.
 - **AI helpers** (optional, via OpenRouter) – gift ideas, discussion questions, next-book picks, quick profile setup, meeting recap. Metered per club.

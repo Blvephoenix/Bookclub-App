@@ -65,7 +65,7 @@ service cloud.firestore {
           'favoriteAuthors', 'favoriteBooks', 'genres', 'hobbies', 'about',
           'sharedLocationLabel', 'profileUpdatedAt',
           'birthdayMonth', 'birthdayDay', 'favoriteTreats', 'favoriteDrinks',
-          'favoriteStores', 'wishlist', 'giftAvoid', 'emailReminders', 'emailUpdates'
+          'favoriteStores', 'wishlist', 'giftAvoid', 'emailReminders', 'emailUpdates', 'emailBirthdays'
         ])
         && data.keys().hasAll([
           'displayName', 'role', 'status', 'joinedAt', 'favoriteAuthors',
@@ -97,6 +97,7 @@ service cloud.firestore {
         && optionalList(data, 'giftAvoid', 20)
         && (!('emailReminders' in data) || data.emailReminders is bool)
         && (!('emailUpdates' in data) || data.emailUpdates is bool)
+        && (!('emailBirthdays' in data) || data.emailBirthdays is bool)
         && data.profileUpdatedAt == request.time;
     }
 
@@ -251,6 +252,50 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    // A page an organizer keeps for someone who has no account.
+    function validPerson(data) {
+      return data.keys().hasOnly([
+          'displayName', 'about', 'sharedLocationLabel', 'favoriteAuthors', 'favoriteBooks', 'genres', 'hobbies',
+          'birthdayMonth', 'birthdayDay', 'favoriteTreats', 'favoriteDrinks', 'favoriteStores', 'wishlist', 'giftAvoid',
+          'addedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll(['displayName', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.displayName is string
+        && data.displayName.size() > 0
+        && data.displayName.size() <= 80
+        && optionalString(data, 'about', 500)
+        && optionalString(data, 'sharedLocationLabel', 100)
+        && optionalList(data, 'favoriteAuthors', 20)
+        && optionalList(data, 'favoriteBooks', 20)
+        && optionalList(data, 'genres', 20)
+        && optionalList(data, 'hobbies', 30)
+        && optionalList(data, 'favoriteTreats', 20)
+        && optionalList(data, 'favoriteDrinks', 20)
+        && optionalList(data, 'favoriteStores', 20)
+        && optionalList(data, 'wishlist', 30)
+        && optionalList(data, 'giftAvoid', 20)
+        && validBirthday(data)
+        && data.addedBy is string
+        && data.addedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    // A gift plan about someone: "I've got the lamp", or just an idea to share.
+    function validGiftNote(data) {
+      return data.keys().hasOnly(['uid', 'text', 'getting', 'given', 'item', 'createdAt', 'editedAt'])
+        && data.keys().hasAll(['uid', 'text', 'getting', 'createdAt'])
+        && data.uid is string
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 300
+        && data.getting is bool
+        && (!('given' in data) || data.given is bool)
+        && optionalString(data, 'item', 80)
+        && data.createdAt is timestamp
+        && (!('editedAt' in data) || data.editedAt is timestamp);
+    }
+
     function dateAt(options, index) {
       return options.size() <= index || options[index] is timestamp;
     }
@@ -378,9 +423,44 @@ service cloud.firestore {
             'displayName', 'photoURL', 'favoriteAuthors', 'favoriteBooks', 'genres',
             'hobbies', 'about', 'sharedLocationLabel', 'profileUpdatedAt',
             'birthdayMonth', 'birthdayDay', 'favoriteTreats', 'favoriteDrinks',
-            'favoriteStores', 'wishlist', 'giftAvoid', 'emailReminders', 'emailUpdates'
+            'favoriteStores', 'wishlist', 'giftAvoid', 'emailReminders', 'emailUpdates', 'emailBirthdays'
           ])
           && validMemberProfile(request.resource.data);
+      }
+
+      match /people/{personId} {
+        allow get, list: if hasActiveMembership(clubId);
+        allow create: if isClubAdmin(clubId)
+          && request.resource.data.addedBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && validPerson(request.resource.data);
+        allow update: if isClubAdmin(clubId)
+          && validPerson(request.resource.data)
+          && request.resource.data.addedBy == resource.data.addedBy
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isClubAdmin(clubId);
+      }
+
+      // Gift plans about one person. That person can never read or write them,
+      // whatever their role in the club: organizers and the owner included.
+      match /gifting/{recipientId}/notes/{noteId} {
+        function mayPlan() {
+          return hasActiveMembership(clubId) && request.auth.uid != recipientId;
+        }
+        allow get, list: if mayPlan();
+        allow create: if mayPlan()
+          && validGiftNote(request.resource.data)
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && !('editedAt' in request.resource.data)
+          && (exists(membershipPath(clubId, recipientId))
+            || exists(/databases/$(database)/documents/clubs/$(clubId)/people/$(recipientId)));
+        allow update: if mayPlan()
+          && resource.data.uid == request.auth.uid
+          && validGiftNote(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'getting', 'given', 'editedAt'])
+          && request.resource.data.editedAt == request.time;
+        allow delete: if mayPlan() && (resource.data.uid == request.auth.uid || isClubAdmin(clubId));
       }
 
       match /memberPrivate/{uid} {
@@ -570,6 +650,19 @@ service cloud.firestore {
           allow delete: if isSelf(uid)
             && hasActiveMembership(clubId)
             && exchangeData(clubId, exchangeId).status == 'signup';
+        }
+
+        // People who shouldn't draw each other, such as couples. Fixed once names are drawn.
+        match /settings/{docId} {
+          allow get, list: if isClubAdmin(clubId);
+          allow create, update: if isClubAdmin(clubId)
+            && docId == 'exclusions'
+            && request.resource.data.keys().hasOnly(['pairs', 'updatedAt'])
+            && request.resource.data.pairs is list
+            && request.resource.data.pairs.size() <= 50
+            && request.resource.data.updatedAt == request.time
+            && exchangeData(clubId, exchangeId).status == 'signup';
+          allow delete: if false;
         }
 
         // Who you are buying for is a secret: only the giver can read it. Not admins, not the owner.

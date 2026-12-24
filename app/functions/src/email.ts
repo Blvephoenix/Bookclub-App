@@ -22,7 +22,7 @@ const BATCH_SIZE = 100
 /** A ceiling for the whole app, so a bug or abuse can never send without limit. */
 const EMAIL_DAILY_LIMIT_EVERYONE = 1000
 
-export type EmailPreference = 'emailReminders' | 'emailUpdates'
+export type EmailPreference = 'emailReminders' | 'emailUpdates' | 'emailBirthdays'
 export type EmailMessage = {
   subject: string
   /** Opening sentence. */
@@ -236,7 +236,7 @@ export const emailUnsubscribe = onRequest(async (request, response) => {
 
   if (request.method === 'POST') {
     const memberRef = db.doc(`clubs/${clubId}/members/${uid}`)
-    if ((await memberRef.get()).data()?.status === 'active') await memberRef.update({ emailReminders: false, emailUpdates: false })
+    if ((await memberRef.get()).data()?.status === 'active') await memberRef.update({ emailReminders: false, emailUpdates: false, emailBirthdays: false })
     response.send(page('You’re unsubscribed', '<p>This club won’t email you any more. You can turn emails back on in LitSync, under My profile → Emails.</p>'))
     return
   }

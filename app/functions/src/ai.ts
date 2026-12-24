@@ -13,6 +13,7 @@ import {
   secretValue,
   usageMonthKey,
 } from './plan'
+import { giftNotes } from './people'
 import type { Plan } from './plan'
 import {
   db,
@@ -127,12 +128,16 @@ function bookSummary(book: DocumentData | undefined) {
 
 // ---------- gift ideas ----------
 
-async function giftIdeasTask(clubId: string, data: Record<string, unknown>): Promise<AiTask> {
+async function giftIdeasTask(clubId: string, data: Record<string, unknown>, uid: string): Promise<AiTask> {
   const memberUid = requiredId(data.memberUid, 'Member')
   const budget = cleanLine(optionalText(data.budget, 'Budget', 60), 60)
-  const memberSnapshot = await db.doc(`clubs/${clubId}/members/${memberUid}`).get()
-  const member = memberSnapshot.data()
-  if (!member || member.status !== 'active') {
+  const [memberSnapshot, personSnapshot] = await Promise.all([
+    db.doc(`clubs/${clubId}/members/${memberUid}`).get(),
+    db.doc(`clubs/${clubId}/people/${memberUid}`).get(),
+  ])
+  // Someone without an account has a page kept by an organizer instead of a profile of their own.
+  const member = memberSnapshot.data() ?? personSnapshot.data()
+  if (!member || (memberSnapshot.exists && member.status !== 'active')) {
     throw new HttpsError('not-found', 'That person is no longer a member of this club.')
   }
   const profile = {
@@ -147,6 +152,13 @@ async function giftIdeasTask(clubId: string, data: Record<string, unknown>): Pro
     favoriteAuthors: stringList(member.favoriteAuthors, 20),
     giftAvoid: stringList(member.giftAvoid, 20),
   }
+  // Gifts others are already getting or have given. Never looked up for the person themself, for whom they are a secret.
+  const alreadyCovered = uid === memberUid ? [] : (await giftNotes(clubId, memberUid).limit(60).get()).docs
+    .map((note) => note.data())
+    .filter((note) => note.getting === true)
+    .map((note) => cleanLine(note.text, 120))
+    .filter(Boolean)
+  const covered = new Set(alreadyCovered.map(normalizedTitle))
   const avoid = profile.giftAvoid.map((item) => item.toLowerCase()).filter((item) => item.length >= 3)
   const mentionsAvoided = (idea: GiftIdea) => {
     const text = `${idea.title} ${idea.why}`.toLowerCase()
@@ -159,12 +171,13 @@ async function giftIdeasTask(clubId: string, data: Record<string, unknown>): Pro
       'Task: suggest 5 thoughtful gift ideas for one book club member, for a fellow member who wants to give them something they will truly enjoy.',
       'Base every idea on what the person has shared about themself (interests, hobbies, favorite treats, drinks, stores, books, authors, and their wish list). Wish list items and favorite stores are the strongest hints. Offer a varied mix rather than five of the same kind of thing.',
       'IMPORTANT: "giftAvoid" lists things this person cannot have or does not want (allergies, dislikes, things they already own). Never suggest anything on that list, anything containing it, or anything closely related to it.',
+      'If "alreadyCovered" lists gifts, other people are getting or have given those. Do not suggest them or anything very similar, and do not mention them.',
       'If a "budget" is given, keep every idea within it. If no budget is given, keep ideas modest (roughly $10 to $40).',
       'If the person has shared very little, suggest gentle, widely loved gifts for a reader and say so honestly rather than inventing facts about them.',
       'Do not mention the person\'s name, and do not guess at their age, health, or beliefs.',
       'Shape: {"ideas":[{"title":"short gift name, under 60 characters","why":"one friendly sentence linking the gift to what they shared","priceRange":"for example $15–$25"}]} with exactly 5 ideas.',
     ].join('\n'),
-    input: { profile, budget: budget || null },
+    input: { profile, alreadyCovered, budget: budget || null },
     parse: (raw) => {
       const ideas = records(raw.ideas)
         .map((idea) => ({
@@ -172,7 +185,7 @@ async function giftIdeasTask(clubId: string, data: Record<string, unknown>): Pro
           why: cleanLine(idea.why, 240),
           priceRange: cleanLine(idea.priceRange, 40),
         }))
-        .filter((idea) => idea.title && idea.why && !mentionsAvoided(idea))
+        .filter((idea) => idea.title && idea.why && !mentionsAvoided(idea) && !covered.has(normalizedTitle(idea.title)))
         .slice(0, 5)
       return ideas.length > 0 ? { ideas } : null
     },
@@ -191,7 +204,7 @@ async function giftIdeasTask(clubId: string, data: Record<string, unknown>): Pro
         { title: 'Clip-on reading light', why: 'Makes evening reading easier on the eyes.', priceRange: '$10–$20' },
         { title: 'A handwritten note and a favorite paperback', why: 'A personal touch means a great deal coming from a fellow reader.', priceRange: '$10–$15' },
       ]
-      return { ideas: candidates.filter((idea) => !mentionsAvoided(idea)).slice(0, 5) }
+      return { ideas: candidates.filter((idea) => !mentionsAvoided(idea) && !covered.has(normalizedTitle(idea.title))).slice(0, 5) }
     },
   }
 }
@@ -578,18 +591,18 @@ async function askModel(apiKey: string, task: AiTask, kind: AiKind): Promise<AiR
   return result
 }
 
-async function prepareTask(kind: AiKind, clubId: string, data: Record<string, unknown>, club: DocumentData): Promise<AiTask> {
-  const task = await taskFor(kind, clubId, data)
+async function prepareTask(kind: AiKind, clubId: string, data: Record<string, unknown>, club: DocumentData, uid: string): Promise<AiTask> {
+  const task = await taskFor(kind, clubId, data, uid)
   // The club's own words about itself stand in for assumptions about who its members are.
   if (kind === 'giftIdeas' || kind === 'profileDraft') return task
   return { ...task, input: { club: { name: cleanLine(club.name, 80), description: cleanText(club.description, 300) }, ...task.input } }
 }
 
-async function taskFor(kind: AiKind, clubId: string, data: Record<string, unknown>): Promise<AiTask> {
+async function taskFor(kind: AiKind, clubId: string, data: Record<string, unknown>, uid: string): Promise<AiTask> {
   switch (kind) {
     case 'giftIdeas':
       onlyKeys(data, ['clubId', 'kind', 'memberUid', 'budget'])
-      return giftIdeasTask(clubId, data)
+      return giftIdeasTask(clubId, data, uid)
     case 'discussionQuestions':
       onlyKeys(data, ['clubId', 'kind', 'bookId', 'spoilerFree'])
       return discussionQuestionsTask(clubId, data)
@@ -617,7 +630,7 @@ export const aiAssist = onCall({ secrets: [OPENROUTER_API_KEY, STRIPE_SECRET_KEY
   if (!apiKey && !isEmulator()) {
     throw new HttpsError('failed-precondition', 'AI features are not switched on yet.')
   }
-  const task = await prepareTask(kind, clubId, data, club)
+  const task = await prepareTask(kind, clubId, data, club, uid)
   const plan = effectivePlan(club)
   const limit = aiMonthlyLimit(plan)
   const used = await reserveUsage(clubId, plan)

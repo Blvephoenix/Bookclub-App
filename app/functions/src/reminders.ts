@@ -166,3 +166,57 @@ function shorten(text: string): string {
 }
 
 export const sendCommentDigest = onSchedule({ schedule: '30 9 * * *', timeZone: 'America/New_York', secrets: [EMAIL_API_KEY] }, () => runCommentDigest())
+
+const BIRTHDAY_NOTICE_DAYS = 7
+
+/** Tells a club a week ahead that someone's birthday is coming up. The person themself is never told. */
+export async function runBirthdayHeadsUp(now = Date.now()) {
+  if (!emailEnabled()) return
+  const date = new Date(now + BIRTHDAY_NOTICE_DAYS * 24 * HOUR_MS)
+  const [year, month, day] = [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()]
+  const days = [{ month, day }]
+  // People born on February 29 are remembered on March 1 in other years.
+  if (month === 3 && day === 1 && new Date(Date.UTC(year, 1, 29)).getUTCMonth() !== 1) days.push({ month: 2, day: 29 })
+  const found = (await Promise.all(days.flatMap((when) => ['members', 'people'].map((group) => (
+    db.collectionGroup(group).where('birthdayMonth', '==', when.month).where('birthdayDay', '==', when.day).get()
+  ))))).flatMap((snapshot) => snapshot.docs)
+  for (const snapshot of found) {
+    const clubRef = clubOf(snapshot)
+    const person = snapshot.data()
+    if (!clubRef || (snapshot.ref.parent.id === 'members' && person.status !== 'active')) continue
+    try {
+      const club = (await clubRef.get()).data()
+      if (!club || club.status !== 'active') continue
+      await once(`birthdayLog/${clubRef.id}_${snapshot.id}_${year}`, { clubId: clubRef.id }, () => {
+        const name = clean(person.displayName, 80) || 'A member'
+        const firstName = name.split(' ')[0]
+        const list = (value: unknown) => (Array.isArray(value) ? value.map((item) => clean(item, 80)).filter(Boolean).slice(0, 6).join(', ') : '')
+        const details: Array<[string, string]> = [
+          ['Birthday', new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(date)],
+          ['Loves', [list(person.favoriteTreats), list(person.favoriteDrinks)].filter(Boolean).join(', ')],
+          ['Favorite shops', list(person.favoriteStores)],
+          ['Wish list', list(person.wishlist)],
+        ]
+        return emailClub({
+          clubId: clubRef.id,
+          club,
+          key: `birthday-${clubRef.id}-${snapshot.id}-${year}`,
+          preference: 'emailBirthdays',
+          exceptUid: snapshot.id,
+          build: () => ({
+            subject: `${name}’s birthday is in a week`,
+            intro: `${name}’s birthday is coming up. There’s still time for a card or a little something.`,
+            details: details.filter(([, value]) => value),
+            paragraphs: [`Check ${firstName}’s page for things to avoid, and to see who’s already getting what.`],
+            path: `/members/${snapshot.id}`,
+            button: `See ${firstName}’s gift ideas`,
+          }),
+        })
+      })
+    } catch (cause) {
+      logger.error('A birthday heads-up could not be sent.', { clubId: clubRef.id, reason: cause instanceof Error ? cause.message : 'unknown' })
+    }
+  }
+}
+
+export const sendBirthdayHeadsUp = onSchedule({ schedule: '0 9 * * *', timeZone: 'America/New_York', secrets: [EMAIL_API_KEY] }, () => runBirthdayHeadsUp())

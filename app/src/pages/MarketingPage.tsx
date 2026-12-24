@@ -6,11 +6,11 @@ import '../marketing.css'
 const APP_PATH = '/sign-in'
 
 const features: { icon: IconName; title: string; text: string }[] = [
-  { icon: 'gift', title: 'Never guess at a gift again', text: 'Everyone shares their birthday, favorite treats, shops, and a wish list. Upcoming birthdays show on the home page.' },
+  { icon: 'gift', title: 'Never guess at a gift again', text: 'Birthdays, favorite treats, and wish lists in one place, with secret notes on who’s getting what.' },
   { icon: 'calendar', title: 'Plan it once', text: 'Ask which dates suit everyone, set up the whole season, and see who’s coming and who’s bringing what.' },
   { icon: 'bookOpen', title: 'Pick the next book together', text: 'Suggest books, vote on what’s next, and keep a shelf of everything you’ve read with ratings from the group.' },
   { icon: 'message', title: 'Keep talking between meetings', text: 'Comment on a book or a gathering, and hide spoilers until people are ready for them.' },
-  { icon: 'heart', title: 'Secret Santa, sorted', text: 'People join, names are drawn, and each person sees only who they’re buying for.' },
+  { icon: 'heart', title: 'Secret Santa, sorted', text: 'Keep couples apart, draw names in one tap, and each person sees only who they’re buying for.' },
   { icon: 'sparkles', title: 'A helping hand when you want it', text: 'Ask for gift ideas, discussion questions, or what to read next. Always optional.' },
 ]
 
@@ -77,6 +77,8 @@ export function MarketingPage() {
               <li><Icon name="check" size={18} /> Birthday, with no year</li>
               <li><Icon name="check" size={18} /> Favorite treats, drinks, and shops</li>
               <li><Icon name="check" size={18} /> Wish list and “please avoid”</li>
+              <li><Icon name="check" size={18} /> Secret “I’ve got this” notes, so nobody doubles up</li>
+              <li><Icon name="check" size={18} /> Pages for friends who don’t sign up</li>
               <li><Icon name="check" size={18} /> Gift suggestions on request</li>
             </ul>
           </div>

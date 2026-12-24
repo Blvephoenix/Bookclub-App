@@ -33,7 +33,8 @@ export const privacyPolicy: LegalDocument = {
       list: [
         'Your name and email address, and your profile picture if you sign in with Google.',
         'What you choose to add to your profile: a few words about you, your general area, birthday (month and day, never the year), favorite books, treats, drinks, shops, hobbies, wish list, and things to avoid.',
-        'What you do in your club: gatherings, replies, books, ratings, comments, votes, suggestions, recaps, and gift exchange hints.',
+        'What you do in your club: gatherings, replies, books, ratings, comments, votes, suggestions, recaps, gift plans, and gift exchange hints.',
+        'Details an organizer adds about someone who has no account, such as their name, birthday, and what they like, so the club can remember them.',
         'Basic technical records, such as error logs and how often the AI helper is used, to keep the service working and to prevent abuse.',
       ],
     },
@@ -41,7 +42,7 @@ export const privacyPolicy: LegalDocument = {
       heading: 'Who can see it',
       body: [
         'Your profile and activity in a club can be seen by the members of that club. Other clubs and the public can’t see them. Your email address is not shown to other members.',
-        'In a gift exchange, only you can see who you are buying for in the app.',
+        'In a gift exchange, only you can see who you are buying for in the app. Gift plans on your page can be seen by everyone in the club except you.',
         'We don’t sell your information, show ads, or use it for advertising.',
         `As the operator, ${operator} can access stored information when it’s needed to run, fix, or protect the service, or when the law requires it.`,
       ],
@@ -51,7 +52,7 @@ export const privacyPolicy: LegalDocument = {
       body: ['LitSync relies on a few other companies, which handle information on our behalf or receive it when you use a feature:'],
       list: [
         'Google (Firebase and Google Cloud) stores the data, in the United States, and handles sign-in and sign-in emails.',
-        'OpenRouter, and the AI company it passes requests to, receive information only when someone presses an AI button. Gift suggestions send the interests, favorites, wish list, “about” text, and things to avoid from that member’s profile, but not their name, email, or birthday. Other AI features send the club’s name and description along with what the feature needs: book details, the text or notes you typed, a gathering’s title, date, and place, or members’ favorite genres and authors combined without names.',
+        'OpenRouter, and the AI company it passes requests to, receive information only when someone presses an AI button. Gift suggestions send the interests, favorites, wish list, “about” text, and things to avoid from that person’s page, plus gifts others are already planning, but not their name, email, or birthday. Other AI features send the club’s name and description along with what the feature needs: book details, the text or notes you typed, a gathering’s title, date, and place, or members’ favorite genres and authors combined without names.',
         'Resend delivers club emails, such as reminders and news about gatherings. It receives your email address and the message. You can stop these emails from any message or on your profile.',
         'Open Library, run by the Internet Archive, receives the words you type into a book or author search and provides cover pictures.',
       ],
@@ -60,13 +61,13 @@ export const privacyPolicy: LegalDocument = {
       heading: 'Things to think about before sharing',
       body: [
         'Everything on your profile is optional. If you add an allergy or another personal detail under “please avoid,” everyone in your club can read it, and it may be used for AI gift suggestions, so share only what you’re comfortable with.',
-        'Please don’t add private details about other people without asking them.',
+        'Please don’t add private details about other people without asking them. If a club keeps a page about you and you would like it changed or removed, ask an organizer or write to us.',
       ],
     },
     {
       heading: 'Keeping and deleting your information',
       body: [
-        'You can change or clear your profile at any time. When you leave a club, your profile, replies, ratings, comments, and votes there are deleted. Books and ideas you added stay with the club, shown as from “a former member.”',
+        'You can change or clear your profile at any time. When you leave a club, your profile, replies, ratings, comments, votes, and gift plans there are deleted. Books and ideas you added stay with the club, shown as from “a former member.”',
         'You can delete your account from the Account page. That removes your profile from every club, and erases any club where you were the only member.',
         'Backup copies are kept for up to 14 days, so deleted information can remain in them for that long.',
       ],

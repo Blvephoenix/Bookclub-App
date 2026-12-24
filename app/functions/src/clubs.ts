@@ -10,10 +10,12 @@ import {
   payloadRecord,
   requireClubAdminInTransaction,
   requireUid,
+  requiredId,
   requiredText,
 } from './shared'
 import type { MembershipRole } from './shared'
-import { reassignAfterLeaving } from './matching'
+import { allowedBy, pairsFromData, reassignAfterLeaving } from './matching'
+import { detailsToCarryOver, giftNotes, moveGiftNotes } from './people'
 
 const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000
 const CLUB_CREATION_WINDOW_MS = 60 * 60 * 1000
@@ -93,6 +95,7 @@ async function anonymizeMemberContributions(clubId: string, uid: string) {
     anonymizeContributionField(clubId, 'recommendations', 'statusUpdatedBy', uid),
     anonymizeContributionField(clubId, 'polls', 'createdBy', uid),
     anonymizeContributionField(clubId, 'datePolls', 'createdBy', uid),
+    anonymizeContributionField(clubId, 'people', 'addedBy', uid),
     anonymizeContributionField(clubId, 'exchanges', 'createdBy', uid),
   ])
 
@@ -116,7 +119,7 @@ async function anonymizeMemberContributions(clubId: string, uid: string) {
 
 /**
  * Deletes everything a departing member wrote about themself: RSVPs, book
- * ratings, comments, poll votes, and gift-exchange sign-ups. Matches in exchanges that
+ * ratings, comments, poll votes, gift plans, and gift-exchange sign-ups. Matches in exchanges that
  * have already been drawn are repaired first by releaseFromGiftExchanges.
  */
 async function deleteMemberActivity(clubId: string, uid: string) {
@@ -129,7 +132,17 @@ async function deleteMemberActivity(clubId: string, uid: string) {
     clubRef.collection('reviews').where('uid', '==', uid).select().get(),
     clubRef.collection('comments').where('uid', '==', uid).select().get(),
   ])
+  // Gift plans about them, and the ones they wrote about anyone else.
+  const [members, people, plansForThem] = await Promise.all([
+    clubRef.collection('members').select().get(),
+    clubRef.collection('people').select().get(),
+    giftNotes(clubId, uid).select().get(),
+  ])
+  const plansByThem = await Promise.all([...members.docs, ...people.docs].filter((entry) => entry.id !== uid)
+    .map((entry) => giftNotes(clubId, entry.id).where('uid', '==', uid).select().get()))
   const refs = [
+    ...plansForThem.docs.map((note) => note.ref),
+    ...plansByThem.flatMap((notes) => notes.docs.map((note) => note.ref)),
     ...events.docs.map((event) => event.ref.collection('rsvps').doc(uid)),
     ...polls.docs.map((poll) => poll.ref.collection('votes').doc(uid)),
     ...datePolls.docs.map((poll) => poll.ref.collection('answers').doc(uid)),
@@ -153,9 +166,12 @@ async function releaseFromGiftExchanges(clubId: string, uid: string) {
   for (const exchange of drawn.docs) {
     await db.runTransaction(async (transaction) => {
       const assignmentsRef = exchange.ref.collection('assignments')
-      const assignments = await transaction.get(assignmentsRef)
+      const [assignments, exclusions] = await Promise.all([
+        transaction.get(assignmentsRef),
+        transaction.get(exchange.ref.collection('settings').doc('exclusions')),
+      ])
       const recipientOf = new Map(assignments.docs.map((entry) => [entry.id, entry.data().recipientUid as string]))
-      const changes = reassignAfterLeaving(recipientOf, uid)
+      const changes = reassignAfterLeaving(recipientOf, uid, allowedBy(pairsFromData(exclusions.data()?.pairs)))
       if (recipientOf.has(uid)) transaction.delete(assignmentsRef.doc(uid))
       for (const [giverUid, recipientUid] of changes) {
         if (recipientUid === null) transaction.delete(assignmentsRef.doc(giverUid))
@@ -259,6 +275,7 @@ async function exitClubMembership(clubId: string, targetUid: string, actorUid: s
       giftAvoid: FieldValue.delete(),
       emailReminders: FieldValue.delete(),
       emailUpdates: FieldValue.delete(),
+      emailBirthdays: FieldValue.delete(),
       profileUpdatedAt: now,
     })
     transaction.delete(userMembershipRef)
@@ -357,12 +374,14 @@ export const createClub = onCall(async (request) => {
 export const createClubInvitation = onCall(async (request) => {
   const uid = requireUid(request)
   const data = payloadRecord(request.data)
-  onlyKeys(data, ['clubId', 'maxUses'])
+  onlyKeys(data, ['clubId', 'maxUses', 'personId'])
   const clubId = requiredText(data.clubId, 'Club ID', 1, 128)
   const maxUses = data.maxUses === undefined ? 1 : data.maxUses
   if (typeof maxUses !== 'number' || !Number.isInteger(maxUses) || maxUses < 1 || maxUses > INVITATION_MAX_USES) {
     throw new HttpsError('invalid-argument', `An invitation can be used between 1 and ${INVITATION_MAX_USES} times.`)
   }
+  const personId = data.personId === undefined ? undefined : requiredId(data.personId, 'Person')
+  if (personId && maxUses !== 1) throw new HttpsError('invalid-argument', 'An invitation for one person can be used once.')
   const token = randomBytes(32).toString('base64url')
   const tokenHash = invitationHash(token)
   const clubRef = db.doc(`clubs/${clubId}`)
@@ -372,13 +391,15 @@ export const createClubInvitation = onCall(async (request) => {
   const expiresAt = Timestamp.fromMillis(now.toMillis() + INVITATION_LIFETIME_MS)
 
   await db.runTransaction(async (transaction) => {
-    const [clubSnapshot] = await Promise.all([
+    const [clubSnapshot, , personSnapshot] = await Promise.all([
       transaction.get(clubRef),
       requireClubAdminInTransaction(transaction, clubId, uid),
+      personId ? transaction.get(clubRef.collection('people').doc(personId)) : null,
     ])
     if (!clubSnapshot.exists || clubSnapshot.data()?.status !== 'active') {
       throw new HttpsError('not-found', 'The club is unavailable.')
     }
+    if (personSnapshot && !personSnapshot.exists) throw new HttpsError('not-found', 'That page could not be found.')
     transaction.create(invitationRef, {
       tokenHash,
       createdBy: uid,
@@ -388,6 +409,7 @@ export const createClubInvitation = onCall(async (request) => {
       useCount: 0,
       revokedAt: null,
       roleToGrant: 'member',
+      ...(personId ? { personId } : {}),
     })
     transaction.create(tokenRef, {
       clubId,
@@ -410,6 +432,7 @@ export const redeemClubInvitation = onCall(async (request) => {
   const now = Timestamp.now()
   const profile = userProfileFromToken(request.auth?.token ?? {})
   let joinedClubId = ''
+  let personId = ''
 
   await db.runTransaction(async (transaction) => {
     const tokenSnapshot = await transaction.get(tokenRef)
@@ -450,9 +473,15 @@ export const redeemClubInvitation = onCall(async (request) => {
       throw new HttpsError('failed-precondition', 'This invitation no longer works for you. Ask the club organizer for a new one.')
     }
 
+    // An invitation made for one person hands them the page an organizer kept for them.
+    personId = typeof invitation.personId === 'string' ? invitation.personId : ''
+    const personRef = personId ? clubRef.collection('people').doc(personId) : null
+    const person = personRef ? (await transaction.get(personRef)).data() : undefined
+
     const clubName = requiredText(clubSnapshot.data()?.name, 'Club name', 1, 80)
     const memberData = memberProfileWrite(profile.displayName, profile.photoURL, 'member', now)
-    transaction.set(memberRef, memberData)
+    transaction.set(memberRef, { ...memberData, ...(person ? detailsToCarryOver(person, memberData) : {}) })
+    if (personRef && person) transaction.delete(personRef)
     transaction.set(userMembershipRef, {
       clubId,
       clubNameForSwitcher: clubName,
@@ -467,6 +496,7 @@ export const redeemClubInvitation = onCall(async (request) => {
     joinedClubId = clubId
   })
 
+  if (personId) await moveGiftNotes(joinedClubId, personId, uid)
   return { clubId: joinedClubId, role: 'member' as const }
 })
 

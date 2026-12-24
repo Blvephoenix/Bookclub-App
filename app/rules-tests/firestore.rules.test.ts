@@ -838,4 +838,62 @@ describe('Firestore club tenancy and authorization', () => {
     await assertSucceeds(updateDoc(doc(member, 'clubs/club-a/members/member-a'), { emailUpdates: false, profileUpdatedAt: serverTimestamp() }))
     await assertFails(updateDoc(doc(member, 'clubs/club-a/members/member-a'), { emailUpdates: 'no', profileUpdatedAt: serverTimestamp() }))
   })
+
+  it('hides gift plans from the person they are about, even when that is the owner', async () => {
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    const owner = testEnv.authenticatedContext('owner-a').firestore()
+    const outsider = testEnv.authenticatedContext('member-b').firestore()
+    const aboutOwner = 'clubs/club-a/gifting/owner-a/notes'
+    const aboutMember = 'clubs/club-a/gifting/member-a/notes'
+    const plan = { uid: 'member-a', text: 'I have the reading lamp', getting: true, item: 'Reading lamp', createdAt: serverTimestamp() }
+
+    await assertSucceeds(setDoc(doc(member, aboutOwner, 'lamp'), plan))
+    await assertSucceeds(getDocs(collection(member, aboutOwner)))
+    await assertFails(getDocs(collection(owner, aboutOwner)))
+    await assertFails(getDoc(doc(owner, aboutOwner, 'lamp')))
+    await assertFails(deleteDoc(doc(owner, aboutOwner, 'lamp')))
+    await assertFails(getDocs(collection(outsider, aboutOwner)))
+    await assertFails(getDocs(collection(member, aboutMember)))
+    await assertFails(setDoc(doc(member, aboutMember, 'self'), plan))
+
+    await assertSucceeds(updateDoc(doc(member, aboutOwner, 'lamp'), { given: true, editedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(member, aboutOwner, 'lamp'), { uid: 'owner-a', editedAt: serverTimestamp() }))
+    for (const bad of [{ uid: 'owner-a' }, { text: '' }, { text: 'x'.repeat(301) }, { getting: 'yes' }, { extra: true }]) {
+      await assertFails(setDoc(doc(member, aboutOwner, 'bad'), { ...plan, ...bad }))
+    }
+    await assertFails(setDoc(doc(member, 'clubs/club-a/gifting/nobody/notes/x'), plan))
+    await assertSucceeds(setDoc(doc(owner, aboutMember, 'socks'), { ...plan, uid: 'owner-a', text: 'Socks', getting: false }))
+    await assertFails(getDoc(doc(member, aboutMember, 'socks')))
+  })
+
+  it('lets organizers keep pages for people without an account, visible only to the club', async () => {
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    const owner = testEnv.authenticatedContext('owner-a').firestore()
+    const outsider = testEnv.authenticatedContext('member-b').firestore()
+    const path = 'clubs/club-a/people/ruth'
+    const ruth = { displayName: 'Ruth', birthdayMonth: 3, birthdayDay: 4, favoriteTreats: ['Fudge'], addedBy: 'owner-a', createdAt: serverTimestamp(), updatedAt: serverTimestamp() }
+    await assertFails(setDoc(doc(member, path), { ...ruth, addedBy: 'member-a' }))
+    for (const bad of [{ displayName: '' }, { birthdayMonth: 2, birthdayDay: 30 }, { role: 'owner' }, { addedBy: 'member-a' }]) await assertFails(setDoc(doc(owner, path), { ...ruth, ...bad }))
+    await assertSucceeds(setDoc(doc(owner, path), ruth))
+    await assertSucceeds(getDoc(doc(member, path)))
+    await assertFails(getDoc(doc(outsider, path)))
+    await assertFails(updateDoc(doc(member, path), { about: 'Edited', updatedAt: serverTimestamp() }))
+    await assertSucceeds(setDoc(doc(member, 'clubs/club-a/gifting/ruth/notes/one'), { uid: 'member-a', text: 'Fudge', getting: true, createdAt: serverTimestamp() }))
+    await assertSucceeds(deleteDoc(doc(owner, path)))
+  })
+
+  it('lets only organizers keep couples apart, and only before names are drawn', async () => {
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    const owner = testEnv.authenticatedContext('owner-a').firestore()
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'clubs/club-a/exchanges/open-one'), { status: 'signup' })
+      await setDoc(doc(context.firestore(), 'clubs/club-a/exchanges/drawn-one'), { status: 'drawn' })
+    })
+    const pairs = { pairs: [{ a: 'owner-a', b: 'member-a' }], updatedAt: serverTimestamp() }
+    await assertSucceeds(setDoc(doc(owner, 'clubs/club-a/exchanges/open-one/settings/exclusions'), pairs))
+    await assertFails(setDoc(doc(owner, 'clubs/club-a/exchanges/drawn-one/settings/exclusions'), pairs))
+    await assertFails(setDoc(doc(owner, 'clubs/club-a/exchanges/open-one/settings/other'), pairs))
+    await assertFails(getDoc(doc(member, 'clubs/club-a/exchanges/open-one/settings/exclusions')))
+    await assertFails(setDoc(doc(member, 'clubs/club-a/exchanges/open-one/settings/exclusions'), pairs))
+  })
 })

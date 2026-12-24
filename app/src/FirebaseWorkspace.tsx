@@ -33,6 +33,7 @@ const ReadingEntryEditorPage = lazyPage(() => import('./BooksWorkspace').then((m
 const RecommendationsPage = lazyPage(() => import('./BooksWorkspace').then((module) => ({ default: module.RecommendationsPage })))
 const RecommendationEditorPage = lazyPage(() => import('./BooksWorkspace').then((module) => ({ default: module.RecommendationEditorPage })))
 const MemberProfilePage = lazyPage(() => import('./pages/ProfilePage').then((module) => ({ default: module.MemberProfilePage })))
+const PersonEditorPage = lazyPage(() => import('./pages/PersonEditorPage').then((module) => ({ default: module.PersonEditorPage })))
 const ClubSettingsPage = lazyPage(() => import('./pages/SettingsPage').then((module) => ({ default: module.ClubSettingsPage })))
 const GiftExchangePage = lazyPage(() => import('./pages/ExchangePage').then((module) => ({ default: module.GiftExchangePage })))
 const YearInReviewPage = lazyPage(() => import('./pages/YearInReviewPage').then((module) => ({ default: module.YearInReviewPage })))
@@ -384,6 +385,8 @@ function AuthenticatedShell({ session, user, memberships, activeClub, onSelectCl
                 <Route path="/events/:eventId/edit" element={<EventEditorPage {...page} />} />
                 <Route path="/events/:eventId" element={<EventDetailPage {...page} />} />
                 <Route path="/events" element={<EventsPage {...page} />} />
+                <Route path="/members/new" element={<PersonEditorPage {...page} />} />
+                <Route path="/members/:personId/edit" element={<PersonEditorPage {...page} />} />
                 <Route path="/members/:memberUid" element={<MemberDetailPage {...page} />} />
                 <Route path="/members" element={<MemberDirectoryPage {...page} />} />
                 <Route path="/profile" element={<MemberProfilePage {...page} />} />
