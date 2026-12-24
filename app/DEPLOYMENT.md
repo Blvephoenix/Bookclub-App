@@ -160,6 +160,23 @@ To sign in within the same tab on `litsync.club`:
 Do step 2 before step 3, or Google sign-in on `litsync.club` will show a
 "redirect_uri_mismatch" error until it is added.
 
+## Safety nets
+
+- **Backups.** Every deploy makes sure daily database backups are on, kept for
+  14 days. To see them, in Cloud Shell:
+  `gcloud firestore backups list --project=litsync-3705f`
+- **AI cost limits.** Besides each club's monthly allowance, one person can make
+  25 AI requests a day and everyone together 250. Change the two numbers at the
+  bottom of `app/functions/src/plan.ts`. Also set a credit limit on the key in
+  OpenRouter itself.
+- **Live check.** Each deploy ends by checking the public site and lists the
+  results under "Checking the live site" in the workflow log.
+
+## Privacy policy and terms
+
+The wording is in `app/src/legal/content.ts`. The pages and their links stay
+hidden until the four values at the top of that file are filled in.
+
 ## Local development
 
 ```bash

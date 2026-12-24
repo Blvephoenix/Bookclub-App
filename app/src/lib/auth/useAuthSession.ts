@@ -5,6 +5,7 @@ import {
   onAuthStateChanged,
   getRedirectResult,
   reauthenticateWithPopup,
+  reauthenticateWithRedirect,
   signInWithRedirect,
   sendSignInLinkToEmail,
   signInWithEmailLink,
@@ -14,6 +15,7 @@ import {
   type User,
 } from 'firebase/auth'
 import { getFirebaseServices, type FirebaseServices } from '../firebase/client'
+import { readInviteFromLocation, rememberPendingInvite } from '../invitations'
 import { shouldUsePreviewMode } from './mode'
 
 export type ReadyAuthSession = {
@@ -24,7 +26,7 @@ export type ReadyAuthSession = {
   signInWithGoogle: () => Promise<void>
   reauthenticateWithGoogle: () => Promise<void>
   /** Emails a one-time sign-in link. Resolves true when the email was sent. */
-  sendEmailLink: (email: string) => Promise<boolean>
+  sendEmailLink: (email: string, invite?: string) => Promise<boolean>
   /**
    * 'none' — normal page load. 'needs-email' — the person opened a sign-in link
    * on a different device, so we must ask which email it was sent to.
@@ -121,6 +123,7 @@ export function useAuthSession(): AuthSession {
     setEmailLinkState('working')
     try {
       await signInWithEmailLink(services.auth, email.trim(), window.location.href)
+      rememberPendingInvite(readInviteFromLocation())
       try { window.localStorage.removeItem(EMAIL_KEY) } catch { /* optional */ }
       clearSignInLinkFromUrl()
       setEmailLinkState('none')
@@ -162,13 +165,14 @@ export function useAuthSession(): AuthSession {
     }
   }, [services])
 
-  const sendEmailLink = useCallback(async (email: string) => {
+  const sendEmailLink = useCallback(async (email: string, invite = '') => {
     if (!services) return false
     setActionError(null)
     const address = email.trim()
     try {
       await sendSignInLinkToEmail(services.auth, address, {
-        url: `${window.location.origin}/finish-sign-in`,
+        // The invitation goes along in the link, so it still works when the email is opened on another device.
+        url: `${window.location.origin}/finish-sign-in${invite ? `?${new URLSearchParams({ invite })}` : ''}`,
         handleCodeInApp: true,
       })
       try { window.localStorage.setItem(EMAIL_KEY, address) } catch { /* they will be asked for it again */ }
@@ -183,6 +187,10 @@ export function useAuthSession(): AuthSession {
     if (!services?.auth.currentUser) return
     setActionError(null)
     try {
+      if (shouldSignInWithoutPopup(services.auth.config.authDomain)) {
+        await reauthenticateWithRedirect(services.auth.currentUser, new GoogleAuthProvider())
+        return
+      }
       await reauthenticateWithPopup(services.auth.currentUser, new GoogleAuthProvider())
     } catch (cause) {
       setActionError(signInErrorMessage(cause))

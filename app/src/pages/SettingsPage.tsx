@@ -222,7 +222,7 @@ function MembersSection({ services, club, currentUid }: PageProps) {
   }
 
   async function remove(member: ClubMember) {
-    if (!(await confirm({ title: `Remove ${member.displayName} from the club?`, message: 'They will lose access right away. Books and ideas they added stay, shown as from “a former member.”', confirmLabel: 'Remove', danger: true }))) return
+    if (!(await confirm({ title: `Remove ${member.displayName} from the club?`, message: 'They will lose access right away, and invitation links you’ve already shared won’t let them back in. Books and ideas they added stay, shown as from “a former member.”', confirmLabel: 'Remove', danger: true }))) return
     await run(async () => {
       await callFunction(services, 'removeClubMember', { clubId: club.clubId, memberUid: member.uid })
       setNotice(`${member.displayName} was removed.`)

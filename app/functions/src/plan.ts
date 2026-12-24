@@ -71,6 +71,14 @@ export function aiMonthlyLimit(plan: Plan): number {
   return AI_MONTHLY_LIMIT[plan]
 }
 
+/**
+ * Safety limits on what the AI helper can cost, on top of each club's monthly
+ * allowance. They count every request sent to the AI service, including ones
+ * that fail, and start again at midnight UTC.
+ */
+export const AI_DAILY_LIMIT_PER_PERSON = 25
+export const AI_DAILY_LIMIT_EVERYONE = 250
+
 /** Usage document ID for the current month, e.g. `2026-12` (UTC). */
 export function usageMonthKey(date = new Date()): string {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`

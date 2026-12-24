@@ -1,9 +1,23 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
+import { invitePageHtml } from './scripts/invite-preview.mjs'
+
+/** Writes join.html next to index.html, with the preview used for invitation links. */
+function invitationPage(): Plugin {
+  let outDir = 'dist'
+  return {
+    name: 'litsync-invitation-page',
+    apply: 'build',
+    configResolved(config) { outDir = resolve(config.root, config.build.outDir) },
+    closeBundle() { writeFileSync(resolve(outDir, 'join.html'), invitePageHtml(readFileSync(resolve(outDir, 'index.html'), 'utf8'))) },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), invitationPage()],
   build: {
     rolldownOptions: {
       output: {

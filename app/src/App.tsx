@@ -1,9 +1,10 @@
-import { lazy, Suspense, useState, type FormEvent, type ReactNode } from 'react'
+import { Suspense, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { shouldUsePreviewMode } from './lib/auth/mode'
+import { lazyPage } from './lib/lazyPage'
 import './App.css'
 
-const FirebaseWorkspace = lazy(() => import('./FirebaseWorkspace'))
+const FirebaseWorkspace = lazyPage(() => import('./FirebaseWorkspace'))
 
 type DemoClub = {
   id: string

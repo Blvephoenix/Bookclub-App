@@ -126,6 +126,7 @@ function ExchangeCard({ services, club, currentUid, exchange, members }: PagePro
   const basePath = ['clubs', club.clubId, 'exchanges', exchange.id] as const
   const [participants, setParticipants] = useState<Participant[] | null>(null)
   const [recipientUid, setRecipientUid] = useState<string | null>(null)
+  const [matchChanged, setMatchChanged] = useState(false)
   const [wishNote, setWishNote] = useState('')
   const [wishSaved, setWishSaved] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -147,6 +148,7 @@ function ExchangeCard({ services, club, currentUid, exchange, members }: PagePro
     return onSnapshot(doc(services.firestore, ...basePath, 'assignments', currentUid), (snapshot) => {
       const data = snapshot.data()
       setRecipientUid(typeof data?.recipientUid === 'string' ? data.recipientUid : '')
+      setMatchChanged(Boolean(data?.reassignedAt))
     }, () => setRecipientUid(''))
   }, [club.clubId, currentUid, drawn, exchange.id, services.firestore]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -180,7 +182,7 @@ function ExchangeCard({ services, club, currentUid, exchange, members }: PagePro
 
   async function draw() {
     const count = participants?.length ?? 0
-    if (!(await confirm({ title: `Draw names for ${count} people?`, message: 'Everyone is matched right away and nobody else can join afterwards. This can’t be undone.', confirmLabel: 'Draw names' }))) return
+    if (!(await confirm({ title: `Draw names for ${count} people?`, message: 'Everyone is matched right away and nobody else can join afterwards. If someone leaves the club later, their match is passed on automatically.', confirmLabel: 'Draw names' }))) return
     await run(async () => { await callFunction(services, 'drawExchange', { clubId: club.clubId, exchangeId: exchange.id }) }, 'We couldn’t draw names. Please try again.')
   }
 
@@ -214,9 +216,10 @@ function ExchangeCard({ services, club, currentUid, exchange, members }: PagePro
                   {recipient && <Link className="button button-soft" to={`/members/${recipient.uid}`}><Icon name="gift" size={16} /> See their gift ideas</Link>}
                 </div>
               </div>
+              {matchChanged && <p className="info-message"><strong>Your match changed.</strong> Someone left the club after names were drawn, so please buy for {recipient?.displayName ?? 'this person'} instead.</p>}
               <p className="field-help">Shh — keep it a secret!</p>
             </>
-          ) : <p className="field-help">We couldn’t find your match. Ask an organizer for help.</p>}
+          ) : <p className="field-help">There’s nobody left for you to buy for — everyone else has stepped out of this exchange.</p>}
         </div>
       )}
       {drawn && !joined && <p className="field-help">Names have been drawn for this exchange. Catch the next one!</p>}
