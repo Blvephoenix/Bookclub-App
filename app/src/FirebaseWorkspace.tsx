@@ -10,7 +10,7 @@ import { AccountPage, CreateClubForm, GoodbyePage, JoinClubForm } from './pages/
 import { ClubHomePage } from './pages/HomePage'
 import { MemberDetailPage, MemberDirectoryPage } from './pages/MembersPages'
 import { Avatar } from './ui/Avatar'
-import { LegalLinks, LegalPage, legalDocumentAt } from './pages/LegalPages'
+import { LegalConsent, LegalPage, legalDocumentAt } from './pages/LegalPages'
 import { MarketingPage } from './pages/MarketingPage'
 import { ConfirmProvider } from './ui/confirm'
 import { ErrorBoundary } from './ui/ErrorBoundary'
@@ -149,7 +149,7 @@ function SignInPage({ session }: { session: ReadyAuthSession }) {
         )}
         {session.actionError && <p className="auth-error" role="alert">{session.actionError}</p>}
         <p className="auth-privacy"><Icon name="lock" size={14} /> Each club is private. Only its members can see what’s inside.</p>
-        <LegalLinks />
+        <LegalConsent />
         {import.meta.env.DEV && <p className="auth-dev-note">Local test mode: sign-in uses the Firebase emulator, not real accounts.</p>}
         {!invite && <p className="auth-back"><Link className="text-link" to="/"><Icon name="arrowLeft" size={14} /> About LitSync</Link></p>}
       </div>

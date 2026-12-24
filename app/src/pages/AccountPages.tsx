@@ -6,6 +6,7 @@ import { callFunction, friendlyError } from '../lib/club'
 import type { FirebaseServices } from '../lib/firebase/client'
 import { bringProfile, fullestProfile, ownProfiles, type OwnProfile } from '../lib/otherClubs'
 import { extractInviteToken, readInviteFromLocation } from '../lib/invitations'
+import { LegalLinks } from './LegalPages'
 import { useConfirm } from '../ui/confirm'
 import { Icon } from '../ui/Icon'
 
@@ -269,6 +270,7 @@ export function AccountPage({ session, uid }: { session: ReadyAuthSession; uid: 
           <button className="button button-danger" type="button" disabled={busy} onClick={() => void deleteAccount()}>{busy ? 'Working…' : 'Delete my account'}</button>
         </div>
       </section>
+      <LegalLinks />
     </div>
   )
 }

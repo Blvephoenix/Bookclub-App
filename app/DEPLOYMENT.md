@@ -192,8 +192,9 @@ Do step 2 before step 3, or Google sign-in on `litsync.club` will show a
 
 ## Privacy policy and terms
 
-The wording is in `app/src/legal/content.ts`. The pages and their links stay
-hidden until the four values at the top of that file are filled in.
+Published at <https://litsync.club/privacy> and <https://litsync.club/terms>.
+The wording is in `app/src/legal/content.ts`. Update it, and the date at the
+top, whenever the app starts keeping, showing or sending something new.
 
 ## Local development
 

@@ -278,3 +278,7 @@ textarea { font: inherit; }
 .home-comments small a { color: var(--forest); font-weight: 600; }
 .home-comment-text { display: -webkit-box; overflow: hidden; color: var(--ink); -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
 @media (min-width: 861px) { .page-header > .button-row { flex: 0 0 auto; flex-wrap: nowrap; } }
+.legal-links, p.legal-links { margin: 12px 0 0; color: var(--ink-soft); }
+.legal-other { margin-top: 32px !important; padding-top: 18px; border-top: 1px solid var(--line); }
+.legal-page a { color: var(--forest); }
+.mk-footer .legal-links { margin: 0; }
