@@ -1,33 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { collection, onSnapshot } from 'firebase/firestore'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { ReadyAuthSession } from '../lib/auth/useAuthSession'
 import { callFunction, friendlyError } from '../lib/club'
 import type { FirebaseServices } from '../lib/firebase/client'
-import { extractInviteToken } from '../lib/invitations'
+import { extractInviteToken, readInviteFromLocation } from '../lib/invitations'
 import { useConfirm } from '../ui/confirm'
 import { Icon } from '../ui/Icon'
-
-const PENDING_INVITE_KEY = 'litsync.pendingInvite'
-
-export function readInviteFromLocation(location: { hash: string; search: string } = window.location): string {
-  const fromHash = new URLSearchParams(location.hash.slice(1)).get('invite')
-  const fromQuery = new URLSearchParams(location.search).get('invite')
-  return fromHash ?? fromQuery ?? ''
-}
-
-/** Remembers an invitation across sign-in (an emailed sign-in link opens a fresh page). */
-export function rememberPendingInvite(token: string) {
-  try { if (token) window.localStorage.setItem(PENDING_INVITE_KEY, token) } catch { /* optional */ }
-}
-
-export function takePendingInvite(): string {
-  try {
-    const token = window.localStorage.getItem(PENDING_INVITE_KEY) ?? ''
-    window.localStorage.removeItem(PENDING_INVITE_KEY)
-    return token
-  } catch { return '' }
-}
 
 function functionMessage(cause: unknown, fallback: string): string {
   if (typeof cause === 'object' && cause !== null && 'code' in cause) {
@@ -142,11 +121,13 @@ type ArchivedClub = { clubId: string; clubName: string }
 export function AccountPage({ session, uid }: { session: ReadyAuthSession; uid: string }) {
   const services: FirebaseServices = session.services
   const confirm = useConfirm()
+  const navigate = useNavigate()
   const [archived, setArchived] = useState<ArchivedClub[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  // If deleting stops partway the page around this one changes, so the reason travels with the address.
+  const carriedError = (useLocation().state as { accountError?: string } | null)?.accountError
+  const [error, setError] = useState<string | null>(carriedError ?? null)
   const [busy, setBusy] = useState(false)
   const [needsReauth, setNeedsReauth] = useState(false)
-  const [deleted, setDeleted] = useState(false)
 
   useEffect(() => onSnapshot(collection(services.firestore, 'users', uid, 'archivedClubs'), (snapshot) => {
     setArchived(snapshot.docs.map((entry) => ({ clubId: entry.id, clubName: typeof entry.data().clubName === 'string' ? entry.data().clubName as string : 'Book club' })))
@@ -165,33 +146,55 @@ export function AccountPage({ session, uid }: { session: ReadyAuthSession; uid: 
     }
   }
 
+  /** Asks the server to delete the account. Returns the clubs it wants confirmed first, if any. */
+  async function requestDeletion(eraseClubIds: string[]): Promise<{ clubId: string; name: string }[] | null> {
+    try {
+      await callFunction(services, 'deleteAccount', { eraseClubIds })
+      return null
+    } catch (cause) {
+      const details = typeof cause === 'object' && cause !== null && 'details' in cause ? (cause as { details?: { reason?: string; clubs?: { clubId: string; name: string }[] } }).details : undefined
+      if (details?.reason === 'confirm-erase-clubs' && Array.isArray(details.clubs)) return details.clubs
+      throw cause
+    }
+  }
+
   async function deleteAccount() {
     if (!(await confirm({ title: 'Delete your account?', message: 'You’ll be removed from every club. Books and ideas you added stay, shown as from “a former member.” This can’t be undone.', confirmLabel: 'Delete my account', danger: true }))) return
     setBusy(true)
     setError(null)
     setNeedsReauth(false)
     try {
-      await callFunction(services, 'deleteAccount', {})
-      setDeleted(true)
+      const clubs = await requestDeletion([])
+      if (clubs) {
+        const names = clubs.map((club) => `“${club.name}”`).join(', ')
+        const agreed = await confirm({
+          title: clubs.length === 1 ? 'This also erases a club' : `This also erases ${clubs.length} clubs`,
+          message: `Nobody else belongs to ${names}, so ${clubs.length === 1 ? 'it' : 'they'} would be deleted for good along with your account, including all books, gatherings and history.`,
+          confirmLabel: 'Erase and delete my account',
+          danger: true,
+        })
+        if (!agreed) return
+        if (await requestDeletion(clubs.map((club) => club.clubId))) throw new Error('Your clubs changed while you were deciding. Please try again.')
+      }
+      navigate('/goodbye', { replace: true })
       await session.signOut()
     } catch (cause) {
       const message = typeof cause === 'object' && cause !== null && 'message' in cause ? String((cause as { message: unknown }).message).toLowerCase() : ''
       if (message.includes('sign in again')) {
         setNeedsReauth(true)
-        setError('For your security, please sign out, sign back in, and then try again within ten minutes.')
+        setError('For your security, please confirm it’s you, and then try again within ten minutes.')
       } else if (message.includes('transfer ownership')) {
         setError('You organize a club that still has other members. Hand it over to someone else first (Club settings → Members).')
-      } else if (message.includes('archived')) {
-        setError('Please delete your put-away clubs below first.')
       } else {
-        setError(friendlyError(cause, 'We couldn’t delete your account. Please try again.'))
+        const accountError = friendlyError(cause, 'We couldn’t finish deleting your account. Please try again.')
+        setError(accountError)
+        navigate('/account', { replace: true, state: { accountError } })
       }
     } finally {
       setBusy(false)
     }
   }
 
-  if (deleted) return <main className="auth-page"><div className="auth-card" role="status"><h1>Your account was deleted</h1><p className="auth-description">Thank you for reading with us.</p></div></main>
 
   const user = session.user
   const isGoogle = user?.providerData.some((provider) => provider.providerId === 'google.com')
@@ -231,10 +234,23 @@ export function AccountPage({ session, uid }: { session: ReadyAuthSession; uid: 
         {error && <p role="alert" className="auth-error">{error}</p>}
         <div className="button-row">
           {needsReauth && isGoogle && <button className="button button-outline" type="button" onClick={() => void session.reauthenticateWithGoogle()}>Confirm it’s me with Google</button>}
-          {needsReauth && !isGoogle && <button className="button button-outline" type="button" onClick={() => void session.signOut()}>Sign out</button>}
+          {needsReauth && !isGoogle && <button className="button button-outline" type="button" onClick={() => void session.signOut()}>Sign out and back in</button>}
           <button className="button button-danger" type="button" disabled={busy} onClick={() => void deleteAccount()}>{busy ? 'Working…' : 'Delete my account'}</button>
         </div>
       </section>
     </div>
+  )
+}
+
+/** Shown once an account has been deleted and signed out. */
+export function GoodbyePage() {
+  return (
+    <main className="auth-page">
+      <div className="auth-card" role="status">
+        <h1>Your account was deleted</h1>
+        <p className="auth-description">Everything tied to your account has been removed. Thank you for reading with us.</p>
+        <Link className="button button-outline" to="/">Back to LitSync</Link>
+      </div>
+    </main>
   )
 }

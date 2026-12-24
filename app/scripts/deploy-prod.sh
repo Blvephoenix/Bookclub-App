@@ -90,5 +90,24 @@ AUTH_DOMAINS="${AUTH_DOMAINS:-litsync.club www.litsync.club}" PROJECT_ID="${PROJ
   ACCESS_TOKEN="$(gcloud auth print-access-token)" node scripts/ensure-auth-domains.mjs \
   || echo "    Could not update the list automatically; add the domains in the Firebase console."
 
+if [[ "${ONLY}" == *firestore* ]]; then
+  # Keeps a copy of the database from each of the last 14 days. Not fatal: the
+  # site is already up, so only say what is left to do.
+  echo "==> Daily database backups"
+  if gcloud firestore backups schedules list --project="${PROJECT_ID}" --database='(default)' --format='value(name)' 2>/dev/null | grep -q .; then
+    echo "    Already on."
+  elif gcloud firestore backups schedules create --project="${PROJECT_ID}" --database='(default)' --recurrence=daily --retention=14d --quiet >/dev/null; then
+    echo "    Switched on (kept for 14 days)."
+  else
+    echo "::warning::Daily backups are NOT on. An owner can run this in Cloud Shell: gcloud firestore backups schedules create --project=${PROJECT_ID} --database='(default)' --recurrence=daily --retention=14d"
+  fi
+fi
+
+if [[ "${ONLY}" == *hosting* ]]; then
+  # Looks at the public site the way a visitor would and reports what it finds.
+  echo "==> Checking the live site"
+  bash scripts/check-live-site.sh "${SITE_URL:-https://litsync.club}" || echo "::warning::The live site check found a problem (see above)."
+fi
+
 echo
 echo "Done. The app is at https://litsync.club (and https://${PROJECT_ID}.web.app)"

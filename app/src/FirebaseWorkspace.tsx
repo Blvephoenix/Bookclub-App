@@ -1,35 +1,40 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { collection, onSnapshot, query, where } from 'firebase/firestore'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuthSession } from './lib/auth/useAuthSession'
 import type { AuthSession, ReadyAuthSession } from './lib/auth/useAuthSession'
-import type { ClubContext } from './lib/club'
-import { AccountPage, CreateClubForm, JoinClubForm, readInviteFromLocation, rememberPendingInvite, takePendingInvite } from './pages/AccountPages'
+import { useOwnName, type ClubContext } from './lib/club'
+import { rememberPendingInvite, readInviteFromLocation, takePendingInvite } from './lib/invitations'
+import { lazyPage } from './lib/lazyPage'
+import { AccountPage, CreateClubForm, GoodbyePage, JoinClubForm } from './pages/AccountPages'
 import { ClubHomePage } from './pages/HomePage'
 import { MemberDetailPage, MemberDirectoryPage } from './pages/MembersPages'
 import { Avatar } from './ui/Avatar'
+import { LegalLinks, LegalPage, legalDocumentAt } from './pages/LegalPages'
 import { MarketingPage } from './pages/MarketingPage'
 import { ConfirmProvider } from './ui/confirm'
+import { ErrorBoundary } from './ui/ErrorBoundary'
 import { Icon, type IconName } from './ui/Icon'
 import './App.css'
 import './ui/ui.css'
 import './shell.css'
 
 // Route-level splitting keeps the first load small; each section loads when opened.
-const EventsPage = lazy(() => import('./EventsWorkspace').then((module) => ({ default: module.EventsPage })))
-const EventDetailPage = lazy(() => import('./EventsWorkspace').then((module) => ({ default: module.EventDetailPage })))
-const EventEditorPage = lazy(() => import('./EventsWorkspace').then((module) => ({ default: module.EventEditorPage })))
-const NextEventRsvp = lazy(() => import('./events/NextEventRsvp').then((module) => ({ default: module.NextEventRsvp })))
-const BooksPage = lazy(() => import('./BooksWorkspace').then((module) => ({ default: module.BooksPage })))
-const BookDetailPage = lazy(() => import('./BooksWorkspace').then((module) => ({ default: module.BookDetailPage })))
-const BookEditorPage = lazy(() => import('./BooksWorkspace').then((module) => ({ default: module.BookEditorPage })))
-const ReadingEntryEditorPage = lazy(() => import('./BooksWorkspace').then((module) => ({ default: module.ReadingEntryEditorPage })))
-const RecommendationsPage = lazy(() => import('./BooksWorkspace').then((module) => ({ default: module.RecommendationsPage })))
-const RecommendationEditorPage = lazy(() => import('./BooksWorkspace').then((module) => ({ default: module.RecommendationEditorPage })))
-const MemberProfilePage = lazy(() => import('./pages/ProfilePage').then((module) => ({ default: module.MemberProfilePage })))
-const ClubSettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.ClubSettingsPage })))
-const GiftExchangePage = lazy(() => import('./pages/ExchangePage').then((module) => ({ default: module.GiftExchangePage })))
-const YearInReviewPage = lazy(() => import('./pages/YearInReviewPage').then((module) => ({ default: module.YearInReviewPage })))
+const EventsPage = lazyPage(() => import('./EventsWorkspace').then((module) => ({ default: module.EventsPage })))
+const EventDetailPage = lazyPage(() => import('./EventsWorkspace').then((module) => ({ default: module.EventDetailPage })))
+const EventEditorPage = lazyPage(() => import('./EventsWorkspace').then((module) => ({ default: module.EventEditorPage })))
+const NextEventRsvp = lazyPage(() => import('./events/NextEventRsvp').then((module) => ({ default: module.NextEventRsvp })))
+const BooksPage = lazyPage(() => import('./BooksWorkspace').then((module) => ({ default: module.BooksPage })))
+const BookDetailPage = lazyPage(() => import('./BooksWorkspace').then((module) => ({ default: module.BookDetailPage })))
+const CurrentReadPage = lazyPage(() => import('./BooksWorkspace').then((module) => ({ default: module.CurrentReadPage })))
+const BookEditorPage = lazyPage(() => import('./BooksWorkspace').then((module) => ({ default: module.BookEditorPage })))
+const ReadingEntryEditorPage = lazyPage(() => import('./BooksWorkspace').then((module) => ({ default: module.ReadingEntryEditorPage })))
+const RecommendationsPage = lazyPage(() => import('./BooksWorkspace').then((module) => ({ default: module.RecommendationsPage })))
+const RecommendationEditorPage = lazyPage(() => import('./BooksWorkspace').then((module) => ({ default: module.RecommendationEditorPage })))
+const MemberProfilePage = lazyPage(() => import('./pages/ProfilePage').then((module) => ({ default: module.MemberProfilePage })))
+const ClubSettingsPage = lazyPage(() => import('./pages/SettingsPage').then((module) => ({ default: module.ClubSettingsPage })))
+const GiftExchangePage = lazyPage(() => import('./pages/ExchangePage').then((module) => ({ default: module.GiftExchangePage })))
+const YearInReviewPage = lazyPage(() => import('./pages/YearInReviewPage').then((module) => ({ default: module.YearInReviewPage })))
 
 type SignedInUser = NonNullable<ReadyAuthSession['user']>
 
@@ -59,13 +64,15 @@ export function FirebaseSessionGate({ session }: { session: AuthSession }) {
   const location = useLocation()
   // Visitors who are not signed in see the marketing page at the site's front door.
   const atFrontDoor = location.pathname === '/' && !readInviteFromLocation(location)
+  const legalDocument = legalDocumentAt(location.pathname)
+  if (legalDocument) return <LegalPage document={legalDocument} />
   if (session.mode === 'loading') return atFrontDoor ? <MarketingPage /> : <FullPageMessage title="Opening your reading room…" />
   if (session.mode === 'preview') return <FullPageMessage title="Opening preview…" />
   if (session.mode === 'error') return <FullPageMessage title="LitSync isn’t set up yet" detail={session.message} />
   if (session.emailLinkState === 'working') return <FullPageMessage title="Signing you in…" />
   if (session.emailLinkState === 'needs-email') return <ConfirmEmailPage session={session} />
   const user = session.user
-  if (!user) return atFrontDoor ? <MarketingPage /> : <SignInPage session={session} />
+  if (!user) return location.pathname === '/goodbye' ? <GoodbyePage /> : atFrontDoor ? <MarketingPage /> : <SignInPage session={session} />
   return <ConfirmProvider><SignedInWorkspace session={session} user={user} /></ConfirmProvider>
 }
 
@@ -103,7 +110,7 @@ function SignInPage({ session }: { session: ReadyAuthSession }) {
   async function sendLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setSending(true)
-    const ok = await session.sendEmailLink(email)
+    const ok = await session.sendEmailLink(email, invite)
     setSending(false)
     if (ok) setSentTo(email.trim())
   }
@@ -140,6 +147,7 @@ function SignInPage({ session }: { session: ReadyAuthSession }) {
         )}
         {session.actionError && <p className="auth-error" role="alert">{session.actionError}</p>}
         <p className="auth-privacy"><Icon name="lock" size={14} /> Each club is private. Only its members can see what’s inside.</p>
+        <LegalLinks />
         {import.meta.env.DEV && <p className="auth-dev-note">Local test mode: sign-in uses the Firebase emulator, not real accounts.</p>}
         {!invite && <p className="auth-back"><Link className="text-link" to="/"><Icon name="arrowLeft" size={14} /> About LitSync</Link></p>}
       </div>
@@ -293,8 +301,10 @@ function AuthenticatedShell({ session, user, memberships, activeClub, onSelectCl
   const [moreOpen, setMoreOpen] = useState(false)
   const closeMenu = useMemo(() => () => setMenuOpen(false), [])
   const menuRef = useDismiss(menuOpen, closeMenu)
-  const displayName = user.displayName || user.email || 'Reader'
-  const firstName = user.displayName?.split(' ')[0] || 'reader'
+  // The name on their club profile is the one they can edit, so it wins over the sign-in account's name.
+  const clubName = useOwnName(session.services, activeClub.clubId, user.uid)
+  const displayName = clubName || user.displayName || user.email || 'Reader'
+  const firstName = (clubName || user.displayName)?.split(' ')[0] || 'reader'
   const page = { services: session.services, club: activeClub, currentUid: user.uid }
 
   // Close menus and move to the top whenever the page changes.
@@ -351,6 +361,7 @@ function AuthenticatedShell({ session, user, memberships, activeClub, onSelectCl
           </header>
 
           <main id="main-content" className="main-content" tabIndex={-1}>
+            <ErrorBoundary resetKey={location.pathname}>
             <Suspense fallback={<p role="status" className="field-help">Loading…</p>}>
               <Routes>
                 <Route path="/" element={<Navigate to="/home" replace />} />
@@ -364,6 +375,7 @@ function AuthenticatedShell({ session, user, memberships, activeClub, onSelectCl
                 <Route path="/members/:memberUid" element={<MemberDetailPage {...page} />} />
                 <Route path="/members" element={<MemberDirectoryPage {...page} />} />
                 <Route path="/profile" element={<MemberProfilePage {...page} />} />
+                <Route path="/books/current" element={<CurrentReadPage {...page} />} />
                 <Route path="/books/:bookId/edit" element={<BookEditorPage {...page} />} />
                 <Route path="/books/:bookId" element={<BookDetailPage {...page} />} />
                 <Route path="/books" element={<BooksPage {...page} />} />
@@ -381,6 +393,7 @@ function AuthenticatedShell({ session, user, memberships, activeClub, onSelectCl
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
+            </ErrorBoundary>
           </main>
         </div>
       </div>

@@ -7,8 +7,8 @@ export type TagSuggestion = { value: string; detail?: string; imageURL?: string 
 const noSuggestions = async (): Promise<TagSuggestion[]> => []
 
 /**
- * A list field edited as removable chips. Type and press Enter (or comma) to
- * add an item. When `suggest` is provided, matching suggestions appear as the
+ * A list field edited as removable chips. Type and press Enter (or comma, unless
+ * `splitOnCommas` is off) to add an item. When `suggest` is provided, matching suggestions appear as the
  * person types (used for live book and author lookup).
  */
 export function TagInput({
@@ -21,6 +21,7 @@ export function TagInput({
   maxLength = 80,
   suggest,
   tone,
+  splitOnCommas = true,
 }: {
   label: string
   hint?: string
@@ -32,6 +33,8 @@ export function TagInput({
   /** Must be a stable function (module-level or memoized). */
   suggest?: (query: string, signal: AbortSignal) => Promise<TagSuggestion[]>
   tone?: 'peach' | 'lilac' | 'warn'
+  /** Turn off for things that can contain a comma themselves, such as book titles. */
+  splitOnCommas?: boolean
 }) {
   const id = useId()
   const [text, setText] = useState('')
@@ -43,7 +46,12 @@ export function TagInput({
   const showList = Boolean(suggest) && open && text.trim().length >= 3 && (busy || options.length > 0)
 
   function add(raw: string) {
-    const additions = raw.split(/[,\n]/).map((item) => item.trim().slice(0, maxLength)).filter(Boolean)
+    addAll(splitOnCommas ? raw.split(/[,\n]/) : [raw])
+  }
+
+  /** `items` are added exactly as given; a picked suggestion is always one item. */
+  function addAll(items: string[]) {
+    const additions = items.map((item) => item.trim().slice(0, maxLength)).filter(Boolean)
     if (additions.length === 0) return
     const next = [...values]
     for (const item of additions) {
@@ -62,10 +70,11 @@ export function TagInput({
     } else if (event.key === 'ArrowUp' && showList) {
       event.preventDefault()
       setActiveIndex((index) => Math.max(index - 1, -1))
-    } else if (event.key === 'Enter' || event.key === ',') {
+    } else if (event.key === 'Enter' || (splitOnCommas && event.key === ',')) {
       // Enter must add an item rather than submit the whole form.
       event.preventDefault()
-      add(activeIndex >= 0 && options[activeIndex] ? options[activeIndex].value : text)
+      if (activeIndex >= 0 && options[activeIndex]) addAll([options[activeIndex].value])
+      else add(text)
     } else if (event.key === 'Escape') {
       setOpen(false)
     } else if (event.key === 'Backspace' && !text && values.length > 0) {
@@ -112,7 +121,7 @@ export function TagInput({
             {options.map((option, index) => (
               <li key={`${option.value}-${option.detail ?? ''}`} role="option" aria-selected={index === activeIndex}>
                 {/* onMouseDown keeps the input from blurring before the click lands */}
-                <button className={`suggest-option${index === activeIndex ? ' is-active' : ''}`} type="button" tabIndex={-1} onMouseDown={(event) => { event.preventDefault(); add(option.value) }}>
+                <button className={`suggest-option${index === activeIndex ? ' is-active' : ''}`} type="button" tabIndex={-1} onMouseDown={(event) => { event.preventDefault(); addAll([option.value]) }}>
                   {option.imageURL && <img src={option.imageURL} alt="" referrerPolicy="no-referrer" />}
                   <span>{option.value}{option.detail && <small>{option.detail}</small>}</span>
                 </button>

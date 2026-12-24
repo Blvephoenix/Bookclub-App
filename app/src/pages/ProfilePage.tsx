@@ -248,8 +248,8 @@ export function MemberProfilePage({ services, club, currentUid }: PageProps) {
 
         <section className="form-card">
           <h2 className="form-section-title"><Icon name="bookOpen" size={20} /> Reading and interests</h2>
-          <TagInput label="Favorite authors" values={form.favoriteAuthors} onChange={(values) => update('favoriteAuthors', values)} maxItems={PROFILE_LIST_LIMITS.favoriteAuthors} suggest={suggestAuthors} placeholder="Start typing a name…" hint="Suggestions appear as you type." />
-          <TagInput label="Favorite books" values={form.favoriteBooks} onChange={(values) => update('favoriteBooks', values)} maxItems={PROFILE_LIST_LIMITS.favoriteBooks} suggest={suggestBooks} placeholder="Start typing a title…" />
+          <TagInput label="Favorite authors" values={form.favoriteAuthors} onChange={(values) => update('favoriteAuthors', values)} maxItems={PROFILE_LIST_LIMITS.favoriteAuthors} suggest={suggestAuthors} splitOnCommas={false} placeholder="Start typing a name…" hint="Suggestions appear as you type." />
+          <TagInput label="Favorite books" values={form.favoriteBooks} onChange={(values) => update('favoriteBooks', values)} maxItems={PROFILE_LIST_LIMITS.favoriteBooks} suggest={suggestBooks} splitOnCommas={false} placeholder="Start typing a title…" />
           <TagInput label="Favorite genres" values={form.genres} onChange={(values) => update('genres', values)} maxItems={PROFILE_LIST_LIMITS.genres} suggest={suggestGenres} placeholder="e.g. Mystery, historical fiction" />
           <TagInput label="Hobbies and interests" tone="lilac" values={form.hobbies} onChange={(values) => update('hobbies', values)} maxItems={PROFILE_LIST_LIMITS.hobbies} placeholder="e.g. Gardening, quilting, hiking" />
         </section>

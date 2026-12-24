@@ -25,9 +25,11 @@ function Optional() {
 
 /**
  * The form itself. `existing` is the gathering being edited, or null for a new
- * one. Host and book start as "not chosen yet" (null) on a new gathering so
- * the suggested host and the club's current read can be filled in once loaded,
- * without overwriting anything the organizer has already picked.
+ * one. The book starts as "not chosen yet" (null) on a new gathering so the
+ * club's current read can be filled in once loaded, without overwriting
+ * anything the organizer has already picked. The host is never filled in on
+ * the organizer's behalf: whose turn it is is only offered as a suggestion,
+ * because saving a name tells the whole club that person is hosting.
  */
 function EventForm({ services, club, currentUid, existing, events }: PageProps & { existing: ClubEvent | null; events: ClubEvent[] | null }) {
   const navigate = useNavigate()
@@ -35,13 +37,13 @@ function EventForm({ services, club, currentUid, existing, events }: PageProps &
   const clubDoc = useClubDoc(services, club.clubId)
   const { books, error: booksError } = useClubBookOptions(services, club.clubId)
   const [values, setValues] = useState<EventFormValues>(() => (existing ? eventFormFromEvent(existing) : emptyEventForm(deviceTimeZone())))
-  const [hostChoice, setHostChoice] = useState<string | null>(existing ? existing.hostUid ?? '' : null)
+  const [hostChoice, setHostChoice] = useState(existing?.hostUid ?? '')
   const [bookChoice, setBookChoice] = useState<string | null>(existing ? existing.bookId ?? '' : null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const suggestion = members && events ? suggestNextHost(events, members, { excludeEventId: existing?.id }) : null
-  const hostUid = hostChoice ?? suggestion?.uid ?? ''
+  const hostUid = hostChoice
   const currentBookId = clubDoc?.currentBookId && books?.some((book) => book.id === clubDoc.currentBookId) ? clubDoc.currentBookId : ''
   const bookId = bookChoice ?? currentBookId
   const hostMissing = Boolean(hostUid) && members !== null && !members.some((member) => member.uid === hostUid)
@@ -117,7 +119,10 @@ function EventForm({ services, club, currentUid, existing, events }: PageProps &
           {(members ?? []).map((member) => <option key={member.uid} value={member.uid}>{member.displayName}{member.uid === currentUid ? ' (you)' : ''}</option>)}
         </select>
         <p className="field-help" id="event-host-help">
-          {members === null ? 'Loading members…' : suggestion ? `${hostSuggestionHint(suggestion)}.` : 'Choose who is hosting, or leave it for later.'}
+          {members === null ? 'Loading members…' : suggestion && members.length > 1 ? `${hostSuggestionHint(suggestion)}.` : 'Choose who is hosting, or leave it for later.'}
+          {suggestion && members && members.length > 1 && hostUid !== suggestion.uid && (
+            <> <button className="ev-use-suggestion" type="button" onClick={() => setHostChoice(suggestion.uid)}>Choose {suggestion.uid === currentUid ? 'me' : suggestion.displayName}</button></>
+          )}
         </p>
 
         <label htmlFor="event-book">Book we’re discussing <Optional /></label>

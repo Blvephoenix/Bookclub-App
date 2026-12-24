@@ -93,7 +93,6 @@ export function BooksPage({ services, club, currentUid }: BooksPageProps) {
         missing={Boolean(currentBookId) && !currentBook}
         canManage={canManage}
         busy={busyBookId !== ''}
-        onPickBook={() => { setTab('all'); window.setTimeout(() => tabRefs.current.all?.focus(), 0) }}
         onClear={() => void setCurrentRead(null)}
       />
       {actionError && <p className="auth-error" role="alert">{actionError}</p>}

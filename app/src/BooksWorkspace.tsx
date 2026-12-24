@@ -4,6 +4,7 @@ import './books.css'
 
 export { BooksPage } from './books/BooksPage'
 export { BookDetailPage } from './books/BookDetailPage'
+export { CurrentReadPage } from './books/CurrentReadPage'
 export { BookEditorPage } from './books/BookEditorPage'
 export { ReadingEntryEditorPage } from './books/ReadingEntryEditorPage'
 export { RecommendationsPage } from './books/RecommendationsPage'

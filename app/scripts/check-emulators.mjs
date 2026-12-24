@@ -407,6 +407,26 @@ if (lastRequests.filter((entry) => entry.response.ok).length !== 1
   throw new Error(`The monthly AI limit was not enforced exactly: ${JSON.stringify(lastRequests.map((entry) => entry.body))}`)
 }
 
+// Daily safety limits on AI cost: per person, then for the whole app. A refused request costs the club nothing.
+const aiDay = new Date().toISOString().slice(0, 10)
+const personLimitRef = adminDb.doc(`users/${memberUid}/rateLimits/ai`)
+const everyoneLimitRef = adminDb.doc(`aiDailyUsage/${aiDay}`)
+if (!((await personLimitRef.get()).data()?.count > 0) || !((await everyoneLimitRef.get()).data()?.count > 0)) {
+  throw new Error('AI requests were not counted toward the daily safety limits.')
+}
+await usageRef.set({ aiCount: 5 }, { merge: true })
+await personLimitRef.set({ day: aiDay, count: 25 })
+const personOverLimit = await callFunction('aiAssist', { clubId: club.clubId, kind: 'nextBooks' }, memberToken)
+await personLimitRef.set({ day: '2000-01-01', count: 25 })
+const personNextDay = await callFunction('aiAssist', { clubId: club.clubId, kind: 'nextBooks' }, memberToken)
+await everyoneLimitRef.set({ count: 250 })
+const everyoneOverLimit = await callFunction('aiAssist', { clubId: club.clubId, kind: 'nextBooks' }, ownerToken)
+if (personOverLimit.body.error?.status !== 'RESOURCE_EXHAUSTED' || !personNextDay.response.ok
+  || everyoneOverLimit.body.error?.status !== 'RESOURCE_EXHAUSTED' || (await usageRef.get()).data()?.aiCount !== 6) {
+  throw new Error(`The daily AI limits were not enforced: ${JSON.stringify([personOverLimit.body, personNextDay.body, everyoneOverLimit.body])}`)
+}
+await everyoneLimitRef.set({ count: 0 })
+
 // ---- Things the departing member wrote about themself ----
 const pollRef = adminDb.doc(`clubs/${club.clubId}/polls/synthetic-poll`)
 await Promise.all([
@@ -431,6 +451,8 @@ await Promise.all([
   adminDb.doc(`clubs/${club.clubId}/exchanges/member-made-exchange`).set({ ...drawnExchange, status: 'signup', createdBy: memberUid }),
 ])
 
+const oldClubLink = await callFunction('createClubInvitation', { clubId: club.clubId, maxUses: 5 }, ownerToken)
+const matchesBefore = new Map((await exchangeRef.collection('assignments').get()).docs.map((entry) => [entry.id, entry.data().recipientUid]))
 const removal = await callFunction('removeClubMember', { clubId: club.clubId, memberUid }, ownerToken)
 if (!removal.response.ok || removal.body.result?.removed !== true) {
   throw new Error(`Club member removal failed: ${JSON.stringify(removal)}`)
@@ -470,14 +492,33 @@ if ((await Promise.all(keptPaths.map((path) => adminDb.doc(path).get()))).some((
   throw new Error('Member removal deleted records that belong to other members.')
 }
 const assignmentsAfterRemoval = await exchangeRef.collection('assignments').get()
-if (assignmentsAfterRemoval.size !== giverUids.length - 1
-  || !assignmentsAfterRemoval.docs.some((entry) => entry.data().recipientUid === memberUid)) {
-  throw new Error('Member removal should leave other givers\' assignments untouched, including whoever drew the departing member.')
+const remainingGivers = giverUids.filter((uid) => uid !== memberUid).sort()
+const giverOfLeaver = [...matchesBefore].find(([, recipientUid]) => recipientUid === memberUid)[0]
+if (JSON.stringify(assignmentsAfterRemoval.docs.map((entry) => entry.id).sort()) !== JSON.stringify(remainingGivers)
+  || JSON.stringify(assignmentsAfterRemoval.docs.map((entry) => entry.data().recipientUid).sort()) !== JSON.stringify(remainingGivers)
+  || assignmentsAfterRemoval.docs.some((entry) => entry.id === entry.data().recipientUid)
+  || !assignmentsAfterRemoval.docs.find((entry) => entry.id === giverOfLeaver)?.data().reassignedAt) {
+  throw new Error('After someone leaves a drawn exchange, everyone left must still give once and receive once.')
 }
 if ((await pollRef.get()).data()?.createdBy !== 'former-member'
   || (await adminDb.doc(`clubs/${club.clubId}/exchanges/member-made-exchange`).get()).data()?.createdBy !== 'former-member') {
   throw new Error('Member removal did not anonymize the polls and gift exchanges they created.')
 }
+
+// A removed member cannot return with a link made before the removal, but a newer invitation works.
+const sneakBack = await callFunction('redeemClubInvitation', { token: oldClubLink.body.result.token }, memberToken)
+if (sneakBack.response.ok || sneakBack.body.error?.status !== 'FAILED_PRECONDITION') {
+  throw new Error(`A removed member got back in with an old link: ${JSON.stringify(sneakBack.body)}`)
+}
+const freshInvite = await callFunction('createClubInvitation', { clubId: club.clubId }, ownerToken)
+const welcomedBack = await callFunction('redeemClubInvitation', { token: freshInvite.body.result.token }, memberToken)
+if (!welcomedBack.response.ok) throw new Error(`A new invitation did not let a removed member return: ${JSON.stringify(welcomedBack.body)}`)
+const leftAgain = await callFunction('leaveClub', { clubId: club.clubId }, memberToken)
+const returnedAfterLeaving = await callFunction('redeemClubInvitation', { token: oldClubLink.body.result.token }, memberToken)
+if (!leftAgain.response.ok || !returnedAfterLeaving.response.ok) {
+  throw new Error('Someone who left by choice should be able to come back with a working link.')
+}
+await callFunction('leaveClub', { clubId: club.clubId }, memberToken)
 
 const concurrentInvite = await callFunction('createClubInvitation', { clubId: club.clubId }, ownerToken)
 const concurrentToken = concurrentInvite.body.result?.token
@@ -538,21 +579,30 @@ if (!deleteArchive.response.ok || deleteArchive.body.result?.deleted !== true) {
 
 const finalOwnerClub = await callFunction('createClub', { name: 'Synthetic Account Deletion Club', timezone: 'UTC' }, ownerToken)
 if (!finalOwnerClub.response.ok) throw new Error(`Final lifecycle test club creation failed: ${JSON.stringify(finalOwnerClub)}`)
-const blockedArchivedAccountDelete = await callFunction('deleteAccount', {}, ownerToken)
-if (blockedArchivedAccountDelete.response.ok || !/archived clubs/i.test(JSON.stringify(blockedArchivedAccountDelete.body))) {
-  throw new Error('Account deletion bypassed the explicit archived-club deletion gate.')
+const soloClubId = finalOwnerClub.body.result.clubId
+const putAwayClub = await callFunction('createClub', { name: 'Synthetic Put-away Club', timezone: 'UTC' }, ownerToken)
+const putAwayClubId = putAwayClub.body.result.clubId
+await callFunction('leaveClub', { clubId: putAwayClubId }, ownerToken)
+// Without confirmation the account is left completely alone and the clubs are listed.
+for (const eraseClubIds of [undefined, [soloClubId]]) {
+  const unconfirmed = await callFunction('deleteAccount', eraseClubIds ? { eraseClubIds } : {}, ownerToken)
+  const listed = (unconfirmed.body.error?.details?.clubs ?? []).map((entry) => entry.clubId).sort()
+  if (unconfirmed.response.ok || JSON.stringify(listed) !== JSON.stringify([soloClubId, putAwayClubId].sort())
+    || (await adminDb.doc(`clubs/${soloClubId}`).get()).data()?.status !== 'active'
+    || !(await adminDb.doc(`clubs/${soloClubId}/members/${uidFromIdToken(ownerToken)}`).get()).exists) {
+    throw new Error(`Account deletion changed something before the clubs were confirmed: ${JSON.stringify(unconfirmed.body)}`)
+  }
 }
-const finalArchiveIndex = await adminDb.doc(`users/${uidFromIdToken(ownerToken)}/archivedClubs/${finalOwnerClub.body.result.clubId}`).get()
-if (!finalArchiveIndex.exists) throw new Error('Account deletion did not archive the last-owner club before stopping.')
-const deleteFinalArchive = await callFunction('deleteArchivedClub', {
-  clubId: finalOwnerClub.body.result.clubId,
-  confirmationName: 'Synthetic Account Deletion Club',
-}, ownerToken)
-if (!deleteFinalArchive.response.ok) throw new Error(`Final archived club deletion failed: ${JSON.stringify(deleteFinalArchive)}`)
 
-const accountDelete = await callFunction('deleteAccount', {}, ownerToken)
+const accountDelete = await callFunction('deleteAccount', { eraseClubIds: [soloClubId, putAwayClubId, club.clubId] }, ownerToken)
 if (!accountDelete.response.ok || accountDelete.body.result?.deleted !== true) {
-  throw new Error(`Account deletion failed after memberships/archives were resolved: ${JSON.stringify(accountDelete)}`)
+  throw new Error(`Confirmed account deletion failed: ${JSON.stringify(accountDelete)}`)
+}
+if ((await adminDb.doc(`clubs/${soloClubId}`).get()).exists || (await adminDb.doc(`clubs/${putAwayClubId}`).get()).exists) {
+  throw new Error('Clubs confirmed for erasing were left behind.')
+}
+if (!(await adminDb.doc(`clubs/${club.clubId}`).get()).exists) {
+  throw new Error('Account deletion erased a club that still has other members.')
 }
 if ((await adminDb.doc(`users/${uidFromIdToken(ownerToken)}`).get()).exists) {
   throw new Error('Account profile data remains after account deletion.')

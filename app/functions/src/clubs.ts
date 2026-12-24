@@ -13,6 +13,7 @@ import {
   requiredText,
 } from './shared'
 import type { MembershipRole } from './shared'
+import { reassignAfterLeaving } from './matching'
 
 const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000
 const CLUB_CREATION_WINDOW_MS = 60 * 60 * 1000
@@ -114,9 +115,8 @@ async function anonymizeMemberContributions(clubId: string, uid: string) {
 
 /**
  * Deletes everything a departing member wrote about themself: RSVPs, book
- * ratings, poll votes, and gift-exchange sign-ups. In an exchange that has
- * already been drawn, other people's assignments are left alone; whoever drew
- * the departing member simply sees a former member.
+ * ratings, poll votes, and gift-exchange sign-ups. Matches in exchanges that
+ * have already been drawn are repaired first by releaseFromGiftExchanges.
  */
 async function deleteMemberActivity(clubId: string, uid: string) {
   const clubRef = db.doc(`clubs/${clubId}`)
@@ -136,6 +136,33 @@ async function deleteMemberActivity(clubId: string, uid: string) {
     ...reviews.docs.map((review) => review.ref),
   ]
   await batchWrite(refs, (batch, ref) => batch.delete(ref))
+}
+
+/**
+ * When someone leaves after names were drawn, whoever drew them takes over the
+ * leaver's recipient, so everybody still in the exchange both gives and
+ * receives. `reassignedAt` lets the app tell that one person their match changed.
+ */
+async function releaseFromGiftExchanges(clubId: string, uid: string) {
+  const drawn = await db.collection(`clubs/${clubId}/exchanges`).where('status', '==', 'drawn').select().get()
+  for (const exchange of drawn.docs) {
+    await db.runTransaction(async (transaction) => {
+      const assignmentsRef = exchange.ref.collection('assignments')
+      const assignments = await transaction.get(assignmentsRef)
+      const recipientOf = new Map(assignments.docs.map((entry) => [entry.id, entry.data().recipientUid as string]))
+      const changes = reassignAfterLeaving(recipientOf, uid)
+      if (recipientOf.has(uid)) transaction.delete(assignmentsRef.doc(uid))
+      for (const [giverUid, recipientUid] of changes) {
+        if (recipientUid === null) transaction.delete(assignmentsRef.doc(giverUid))
+        else transaction.set(assignmentsRef.doc(giverUid), { recipientUid, reassignedAt: Timestamp.now() }, { merge: true })
+      }
+    })
+  }
+}
+
+/** Where a user's removal from a club is noted. Server-only, and erased with the account. */
+function removalRef(uid: string, clubId: string) {
+  return db.doc(`users/${uid}/removedFrom/${clubId}`)
 }
 
 type MembershipExitResult = { clubId: string; clubName: string; archived: boolean }
@@ -229,8 +256,12 @@ async function exitClubMembership(clubId: string, targetUid: string, actorUid: s
       profileUpdatedAt: now,
     })
     transaction.delete(userMembershipRef)
+    // Someone an organizer removed must not get back in with a link made before
+    // the removal. A newer invitation still lets them return.
+    if (!isSelfLeave) transaction.set(removalRef(targetUid, clubId), { clubId, removedAt: now })
   })
 
+  await releaseFromGiftExchanges(clubId, targetUid)
   await deleteMemberActivity(clubId, targetUid)
   await anonymizeMemberContributions(clubId, targetUid)
   await targetMemberRef.delete()
@@ -385,11 +416,12 @@ export const redeemClubInvitation = onCall(async (request) => {
     const memberRef = db.doc(`clubs/${clubId}/members/${uid}`)
     const userMembershipRef = db.doc(`users/${uid}/clubMemberships/${clubId}`)
     const clubRef = db.doc(`clubs/${clubId}`)
-    const [invitationSnapshot, memberSnapshot, clubSnapshot, userSnapshot] = await Promise.all([
+    const [invitationSnapshot, memberSnapshot, clubSnapshot, userSnapshot, removalSnapshot] = await Promise.all([
       transaction.get(invitationRef),
       transaction.get(memberRef),
       transaction.get(clubRef),
       transaction.get(userRef),
+      transaction.get(removalRef(uid, clubId)),
     ])
 
     if (!invitationSnapshot.exists || !clubSnapshot.exists || clubSnapshot.data()?.status !== 'active') {
@@ -406,6 +438,11 @@ export const redeemClubInvitation = onCall(async (request) => {
     if (memberSnapshot.exists && memberSnapshot.data()?.status === 'active') {
       throw new HttpsError('already-exists', 'You are already a member of this club.')
     }
+    const removedAt = removalSnapshot.data()?.removedAt
+    if (removedAt instanceof Timestamp
+      && !(invitation.createdAt instanceof Timestamp && invitation.createdAt.toMillis() > removedAt.toMillis())) {
+      throw new HttpsError('failed-precondition', 'This invitation no longer works for you. Ask the club organizer for a new one.')
+    }
 
     const clubName = requiredText(clubSnapshot.data()?.name, 'Club name', 1, 80)
     const memberData = memberProfileWrite(profile.displayName, profile.photoURL, 'member', now)
@@ -418,6 +455,7 @@ export const redeemClubInvitation = onCall(async (request) => {
       joinedAt: now,
     })
     transaction.set(userRef, accountProfileWrite(userSnapshot.exists, profile.displayName, profile.photoURL, now), { merge: true })
+    if (removalSnapshot.exists) transaction.delete(removalSnapshot.ref)
     transaction.update(invitationRef, { useCount: invitation.useCount + 1 })
     if (invitation.useCount + 1 >= invitation.maxUses) transaction.delete(tokenRef)
     joinedClubId = clubId
@@ -509,6 +547,21 @@ export const transferClubOwnership = onCall(async (request) => {
   return { transferred: true, clubId, clubName, newOwnerUid }
 })
 
+/** Permanently erases a club: its invitation links first, then everything stored under it. */
+async function eraseClub(clubId: string) {
+  const clubRef = db.doc(`clubs/${clubId}`)
+  const invitations = await clubRef.collection('invitations').get()
+  for (let start = 0; start < invitations.docs.length; start += 400) {
+    const batch = db.batch()
+    for (const invitation of invitations.docs.slice(start, start + 400)) {
+      const tokenHash = invitation.data().tokenHash
+      if (typeof tokenHash === 'string') batch.delete(db.doc(`inviteTokens/${tokenHash}`))
+    }
+    await batch.commit()
+  }
+  await db.recursiveDelete(clubRef)
+}
+
 export const deleteArchivedClub = onCall(async (request) => {
   const uid = requireUid(request)
   const data = payloadRecord(request.data)
@@ -529,50 +582,62 @@ export const deleteArchivedClub = onCall(async (request) => {
     throw new HttpsError('failed-precondition', 'The confirmation name does not match this archived club.')
   }
 
-  const invitations = await clubRef.collection('invitations').get()
-  for (let start = 0; start < invitations.docs.length; start += 400) {
-    const batch = db.batch()
-    for (const invitation of invitations.docs.slice(start, start + 400)) {
-      const tokenHash = invitation.data().tokenHash
-      if (typeof tokenHash === 'string') batch.delete(db.doc(`inviteTokens/${tokenHash}`))
-    }
-    await batch.commit()
-  }
-
-  await db.recursiveDelete(clubRef)
+  await eraseClub(clubId)
   await archivedIndexRef.delete()
   return { deleted: true, clubId }
 })
 
-export const deleteAccount = onCall(async (request) => {
+const MAX_CLUBS_TO_ERASE = 200
+
+/**
+ * Deletes the caller's account. Clubs that nobody else belongs to would be left
+ * without an owner, so they are erased too, but only once the caller has named
+ * them in `eraseClubIds`. Until then the call is refused with the list of those
+ * clubs in the error details, and nothing at all has been changed.
+ */
+export const deleteAccount = onCall({ timeoutSeconds: 300 }, async (request) => {
   const uid = requireUid(request)
+  const data = request.data === null || request.data === undefined ? {} : payloadRecord(request.data)
+  onlyKeys(data, ['eraseClubIds'])
+  const eraseClubIds = data.eraseClubIds ?? []
+  if (!Array.isArray(eraseClubIds) || eraseClubIds.length > MAX_CLUBS_TO_ERASE || eraseClubIds.some((id) => typeof id !== 'string')) {
+    throw new HttpsError('invalid-argument', 'The list of clubs to erase is not valid.')
+  }
   await requireRecentAuthentication(request)
 
-  const membershipsRef = db.collection(`users/${uid}/clubMemberships`)
-  const initialMemberships = await membershipsRef.get()
-  for (const membership of initialMemberships.docs) {
+  const [memberships, archivedClubs] = await Promise.all([
+    db.collection(`users/${uid}/clubMemberships`).get(),
+    db.collection(`users/${uid}/archivedClubs`).get(),
+  ])
+  const clubName = (value: unknown) => (typeof value === 'string' && value ? value : 'Book club')
+  const toErase = new Map(archivedClubs.docs.map((entry) => [entry.id, clubName(entry.data().clubName)]))
+  const active: string[] = []
+  for (const membership of memberships.docs) {
     const clubId = membership.id
-    const memberSnapshot = await db.doc(`clubs/${clubId}/members/${uid}`).get()
-    if (memberSnapshot.exists && memberSnapshot.data()?.status === 'active' && memberSnapshot.data()?.role === 'owner') {
-      const activeMembers = await db.collection(`clubs/${clubId}/members`).where('status', '==', 'active').get()
-      if (activeMembers.size > 1) {
-        throw new HttpsError('failed-precondition', 'Transfer ownership of every club with other active members before deleting your account.')
-      }
+    const member = (await db.doc(`clubs/${clubId}/members/${uid}`).get()).data()
+    if (member?.status !== 'active') continue
+    active.push(clubId)
+    if (member.role !== 'owner') continue
+    const activeMembers = await db.collection(`clubs/${clubId}/members`).where('status', '==', 'active').limit(2).get()
+    if (activeMembers.size > 1) {
+      throw new HttpsError('failed-precondition', 'Transfer ownership of every club with other active members before deleting your account.')
     }
+    toErase.set(clubId, clubName(membership.data().clubNameForSwitcher))
+  }
+  if ([...toErase.keys()].some((clubId) => !eraseClubIds.includes(clubId))) {
+    throw new HttpsError('failed-precondition', 'Confirm which clubs will be erased with your account.', {
+      reason: 'confirm-erase-clubs',
+      clubs: [...toErase].map(([clubId, name]) => ({ clubId, name })),
+    })
   }
 
-  for (const membership of initialMemberships.docs) {
-    const memberSnapshot = await db.doc(`clubs/${membership.id}/members/${uid}`).get()
-    if (memberSnapshot.exists && memberSnapshot.data()?.status === 'active') {
-      await exitClubMembership(membership.id, uid, uid, true)
-    } else {
-      await membership.ref.delete()
-    }
-  }
-
-  const archivedClubs = await db.collection(`users/${uid}/archivedClubs`).get()
-  if (!archivedClubs.empty) {
-    throw new HttpsError('failed-precondition', 'Permanently delete your archived clubs before deleting your account.')
+  for (const clubId of active) await exitClubMembership(clubId, uid, uid, true)
+  for (const clubId of toErase.keys()) {
+    // Only ever erase a club this person put away themself and that is truly empty.
+    const club = (await db.doc(`clubs/${clubId}`).get()).data()
+    if (!club) continue
+    const activeMembers = await db.collection(`clubs/${clubId}/members`).where('status', '==', 'active').limit(1).get()
+    if (club.status === 'archived' && club.archivedBy === uid && activeMembers.empty) await eraseClub(clubId)
   }
 
   await db.recursiveDelete(db.doc(`users/${uid}`))

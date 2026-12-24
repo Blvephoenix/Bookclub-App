@@ -771,4 +771,13 @@ describe('Firestore club tenancy and authorization', () => {
     await assertFails(setDoc(doc(owner, 'mail/forged'), { to: ['someone@example.test'], message: { subject: 'x', text: 'x', html: 'x' } }))
     await assertFails(getDoc(doc(owner, 'reminderLog/club-a_event-a')))
   })
+
+  it('keeps removal records and AI safety counters out of reach, even for the person they are about', async () => {
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    for (const path of ['users/member-a/removedFrom/club-a', 'users/member-a/rateLimits/ai', 'aiDailyUsage/2026-12-24']) {
+      await assertFails(getDoc(doc(member, path)))
+      await assertFails(setDoc(doc(member, path), { count: 0 }))
+      await assertFails(deleteDoc(doc(member, path)))
+    }
+  })
 })

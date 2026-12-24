@@ -16,3 +16,24 @@ export function extractInviteToken(value: string): string {
     return candidate
   }
 }
+
+const PENDING_INVITE_KEY = 'litsync.pendingInvite'
+
+export function readInviteFromLocation(location: { hash: string; search: string } = window.location): string {
+  const fromHash = new URLSearchParams(location.hash.slice(1)).get('invite')
+  const fromQuery = new URLSearchParams(location.search).get('invite')
+  return fromHash ?? fromQuery ?? ''
+}
+
+/** Remembers an invitation across sign-in (an emailed sign-in link opens a fresh page). */
+export function rememberPendingInvite(token: string) {
+  try { if (token) window.localStorage.setItem(PENDING_INVITE_KEY, token) } catch { /* optional */ }
+}
+
+export function takePendingInvite(): string {
+  try {
+    const token = window.localStorage.getItem(PENDING_INVITE_KEY) ?? ''
+    window.localStorage.removeItem(PENDING_INVITE_KEY)
+    return token
+  } catch { return '' }
+}

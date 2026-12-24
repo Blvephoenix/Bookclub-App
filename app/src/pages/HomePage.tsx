@@ -57,7 +57,7 @@ export function ClubHomePage({ services, club, currentUid, firstName, rsvp }: Pa
   const setupSteps = canManage && members && events && books ? [
     { done: members.length > 1, label: 'Invite your members', to: '/settings' },
     { done: events.length > 0, label: 'Plan your first gathering', to: '/events/new' },
-    { done: Boolean(clubDoc?.currentBookId) || books.length > 0, label: 'Add the book you’re reading', to: '/books' },
+    { done: Boolean(clubDoc?.currentBookId) || books.length > 0, label: 'Add the book you’re reading', to: '/books/current' },
   ] : []
   const showSetup = setupSteps.some((step) => !step.done)
 
@@ -118,7 +118,7 @@ export function ClubHomePage({ services, club, currentUid, firstName, rsvp }: Pa
           ) : (
             <div className="home-empty">
               <p>No book chosen yet.</p>
-              <Link className="button button-soft" to={canManage ? '/books' : '/recommendations'}>{canManage ? 'Pick a book' : 'Suggest a book'}</Link>
+              <Link className="button button-soft" to={canManage ? '/books/current' : '/recommendations/new'}>{canManage ? 'Pick a book' : 'Suggest a book'}</Link>
             </div>
           )}
         </section>

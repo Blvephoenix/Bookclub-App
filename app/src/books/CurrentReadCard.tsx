@@ -10,7 +10,6 @@ export function CurrentReadCard({
   missing,
   canManage,
   busy,
-  onPickBook,
   onClear,
 }: {
   loading: boolean
@@ -19,7 +18,6 @@ export function CurrentReadCard({
   missing: boolean
   canManage: boolean
   busy: boolean
-  onPickBook: () => void
   onClear: () => void
 }) {
   if (loading) {
@@ -35,14 +33,14 @@ export function CurrentReadCard({
           <h2 id="current-read-heading">{missing ? 'The current read is no longer in your list' : 'No current read yet'}</h2>
           {canManage ? (
             <>
-              <p>Let everyone know what the club is reading now. Choose “Set as current read” on any saved book.</p>
+              <p>Let everyone know what the club is reading now. Search for any book, or pick one you’ve saved.</p>
               <div className="bk-inline-actions">
-                <button className="button button-primary" type="button" onClick={onPickBook}>Pick the current read</button>
+                <Link className="button button-primary" to="/books/current">Pick the current read</Link>
                 {missing && <button className="button button-outline" type="button" disabled={busy} onClick={onClear}>Clear it</button>}
               </div>
             </>
           ) : (
-            <p>When a club admin picks the book you’re reading together, it will show up here.</p>
+            <p>When an organizer picks the book you’re reading together, it will show up here.</p>
           )}
         </div>
       </section>

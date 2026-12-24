@@ -109,6 +109,16 @@ export function useClubMembers(services: FirebaseServices, clubId: string): Club
   return members
 }
 
+/** The signed-in member's own name in this club, live. `null` until it is known. */
+export function useOwnName(services: FirebaseServices, clubId: string, uid: string): string | null {
+  const [name, setName] = useState<string | null>(null)
+  useEffect(() => onSnapshot(doc(services.firestore, 'clubs', clubId, 'members', uid), (snapshot) => {
+    const value = snapshot.data()?.displayName
+    setName(typeof value === 'string' && value !== 'Book club member' ? value : null)
+  }, () => setName(null)), [clubId, services.firestore, uid])
+  return name
+}
+
 export function memberName(members: ClubMember[] | null, uid: string | undefined, fallback = 'A former member'): string {
   if (!uid) return fallback
   return members?.find((member) => member.uid === uid)?.displayName ?? fallback
@@ -129,7 +139,9 @@ export async function callFunction<Request, Response>(services: FirebaseServices
 export function friendlyError(cause: unknown, fallback: string): string {
   if (typeof cause === 'object' && cause !== null && 'code' in cause) {
     const code = String((cause as { code: unknown }).code)
-    const message = 'message' in cause && typeof (cause as { message: unknown }).message === 'string' ? (cause as { message: string }).message : ''
+    const raw = 'message' in cause && typeof (cause as { message: unknown }).message === 'string' ? (cause as { message: string }).message : ''
+    // The Firebase SDK can add the HTTP status to the end of a message, e.g. "… for a new one. [400]".
+    const message = raw.replace(/\s*\[\d{3}\]$/, '')
     if (code.includes('permission-denied')) return 'You do not have permission to do that.'
     if (code.includes('unauthenticated')) return 'Please sign in again.'
     if (code.startsWith('functions/') && message && !/^(internal|unavailable|deadline[- ]exceeded)$/i.test(message.trim())) return message
