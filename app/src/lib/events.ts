@@ -113,6 +113,8 @@ export type ClubEvent = {
   recap?: string
   /** What the host would like people to bring. */
   bringNote?: string
+  /** Shared by gatherings that were created together as a repeating series. */
+  seriesId?: string
   createdBy: string
 }
 
@@ -163,6 +165,7 @@ export function eventFromData(id: string, data: Record<string, unknown> | undefi
     bookId: optionalText(data.bookId),
     recap: optionalText(data.recap),
     bringNote: optionalText(data.bringNote),
+    seriesId: optionalText(data.seriesId),
     createdBy: typeof data.createdBy === 'string' ? data.createdBy : '',
   }
 }

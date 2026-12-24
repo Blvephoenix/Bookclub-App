@@ -780,4 +780,62 @@ describe('Firestore club tenancy and authorization', () => {
       await assertFails(deleteDoc(doc(member, path)))
     }
   })
+
+  it('lets members comment on real books and gatherings, as themselves only', async () => {
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    const owner = testEnv.authenticatedContext('owner-a').firestore()
+    const outsider = testEnv.authenticatedContext('member-b').firestore()
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'clubs/club-a/books/talked-about'), { title: 'Synthetic' })
+    })
+    const comments = 'clubs/club-a/comments'
+    const valid = { target: 'books/talked-about', uid: 'member-a', text: 'Loved it', createdAt: serverTimestamp() }
+    await assertSucceeds(setDoc(doc(member, comments, 'one'), valid))
+    await assertSucceeds(setDoc(doc(member, comments, 'two'), { ...valid, spoiler: true }))
+    await assertSucceeds(getDocs(query(collection(owner, comments), where('target', '==', 'books/talked-about'))))
+    await assertFails(getDocs(query(collection(outsider, comments), where('target', '==', 'books/talked-about'))))
+    await assertFails(setDoc(doc(outsider, comments, 'x'), { ...valid, uid: 'member-b' }))
+    for (const bad of [
+      { uid: 'owner-a' }, { text: '' }, { text: 'x'.repeat(2001) }, { target: 'books/no-such-book' }, { target: 'members/member-a' },
+      { target: 'books/talked-about/extra' }, { createdAt: Timestamp.fromMillis(0) }, { editedAt: serverTimestamp() }, { spoiler: 'yes' }, { extra: 1 },
+    ]) await assertFails(setDoc(doc(member, comments, 'bad'), { ...valid, ...bad }))
+    await assertSucceeds(updateDoc(doc(member, comments, 'one'), { text: 'Really loved it', spoiler: false, editedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(member, comments, 'one'), { target: 'books/other', editedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(owner, comments, 'one'), { text: 'Changed by someone else', spoiler: false, editedAt: serverTimestamp() }))
+    await assertSucceeds(deleteDoc(doc(owner, comments, 'one')))
+    await assertSucceeds(deleteDoc(doc(member, comments, 'two')))
+  })
+
+  it('lets organizers ask for dates and members answer only for themselves while it is open', async () => {
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    const owner = testEnv.authenticatedContext('owner-a').firestore()
+    const outsider = testEnv.authenticatedContext('member-b').firestore()
+    const path = 'clubs/club-a/datePolls/when'
+    const dates = [Timestamp.fromMillis(1_900_000_000_000), Timestamp.fromMillis(1_900_100_000_000)]
+    const valid = { title: 'Next chat', options: dates, timezone: 'UTC', status: 'open', createdBy: 'owner-a', createdAt: serverTimestamp(), updatedAt: serverTimestamp() }
+    await assertFails(setDoc(doc(member, path), { ...valid, createdBy: 'member-a' }))
+    for (const bad of [{ options: [dates[0]] }, { options: ['tomorrow', 'later'] }, { options: Array(9).fill(dates[0]) }, { status: 'closed' }, { title: '' }]) {
+      await assertFails(setDoc(doc(owner, path), { ...valid, ...bad }))
+    }
+    await assertSucceeds(setDoc(doc(owner, path), valid))
+    await assertSucceeds(setDoc(doc(member, `${path}/answers/member-a`), { picks: [0, 1], updatedAt: serverTimestamp() }))
+    await assertSucceeds(setDoc(doc(member, `${path}/answers/member-a`), { picks: [], updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(member, `${path}/answers/owner-a`), { picks: [0], updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(member, `${path}/answers/member-a`), { picks: [9], updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(outsider, `${path}/answers/member-b`), { picks: [0], updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(owner, path), { options: [...dates].reverse(), updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(owner, path), { status: 'closed', chosen: 5, updatedAt: serverTimestamp() }))
+    await assertSucceeds(updateDoc(doc(owner, path), { status: 'closed', chosen: 1, updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(member, `${path}/answers/member-a`), { picks: [1], updatedAt: serverTimestamp() }))
+  })
+
+  it('keeps email settings and counters private, and lets members choose their own emails', async () => {
+    const member = testEnv.authenticatedContext('member-a').firestore()
+    for (const path of ['users/member-a/private/email', 'emailDailyUsage/2026-12-24', 'digestLog/club-a_2026-12-24', 'clubs/club-a/private/emailNotices']) {
+      await assertFails(getDoc(doc(member, path)))
+      await assertFails(setDoc(doc(member, path), { count: 0 }))
+    }
+    await assertSucceeds(updateDoc(doc(member, 'clubs/club-a/members/member-a'), { emailUpdates: false, profileUpdatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(member, 'clubs/club-a/members/member-a'), { emailUpdates: 'no', profileUpdatedAt: serverTimestamp() }))
+  })
 })

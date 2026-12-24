@@ -68,11 +68,11 @@ month on the free plan and 300 on Pro. The model defaults to
 ### Paid plan (Stripe) — not switched on
 
 Payments are deliberately off for now. Every club is on the free plan, the
-Pro features are locked, and the upgrade button is disabled with a "Coming
+Pro extra is locked, and the upgrade button is disabled with a "Coming
 soon" note. Nobody can be charged.
 
-What the free plan locks: more than 10 AI helper requests a month, Secret
-Santa name drawing, and reminder emails.
+The only difference today is AI: 10 helper requests a month on the free plan,
+300 on Pro. Everything else, including reminders and Secret Santa, is free.
 
 **Giving a club Pro by hand** (for example your own club): in the Firebase
 console open Firestore → `clubs` → the club's document and add two fields,
@@ -99,15 +99,33 @@ no payment involved, and keeps it after payments are switched on.
 Optional website label: add a repository variable `VITE_PRO_PRICE_LABEL` (for example `$3 a month`).
 The subscription belongs to the club, not to each member.
 
-### Meeting reminder emails
+### Club emails (Resend)
 
-The hourly `sendEventReminders` function writes one message per member into
-the `mail` collection the day before a gathering. To actually send them,
-install the **Trigger Email from Firestore** extension
-([Firebase console → Extensions](https://console.firebase.google.com/project/litsync-3705f/extensions))
-with collection `mail` and the SMTP details of any mail provider (SendGrid,
-Mailgun, Brevo, a Google Workspace relay…). Without the extension nothing is
-sent and nothing breaks.
+Reminders the day before a gathering, news about new, changed and cancelled
+plans, votes, and a daily round-up of comments. Nothing is sent, and nothing is
+saved up, until this is set up. The app hides its email options until then.
+
+1. Create an account at <https://resend.com>. The free plan allows 3,000 emails
+   a month and 100 a day; a club of 20 uses about 20 per reminder.
+2. In Resend open **Domains → Add domain**, enter `litsync.club`, and add the
+   DNS records it shows at your domain registrar. Wait until it says
+   **Verified**.
+3. In Resend open **API Keys → Create API key** with "Sending access" only.
+4. In Cloud Shell, paste this and then the key when it asks:
+
+   ```bash
+   bash <(curl -fsSL https://raw.githubusercontent.com/Blvephoenix/Bookclub-App/main/app/scripts/set-secret.sh) EMAIL_API_KEY
+   ```
+
+5. In GitHub: **Actions → Deploy → Run workflow**.
+
+Emails come from `LitSync <notices@litsync.club>`. Every one has a "Stop emails
+from this club" link, and members choose what they get under **My profile →
+Emails**. LitSync never sends more than 1,000 emails a day in total, or more
+than 12 notices a day for one club (`functions/src/email.ts`, `notices.ts`).
+
+If emails don't arrive, look for "refused by the email service" in Google Cloud
+console → Logging. The usual cause is a domain that isn't verified yet.
 
 ### Abuse protection (App Check)
 

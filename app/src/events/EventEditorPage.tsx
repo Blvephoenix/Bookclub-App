@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from 'react'
-import { addDoc, collection, doc, updateDoc } from 'firebase/firestore'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { addDoc, collection, doc, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { canManageClub, friendlyError, useClubDoc, useClubMembers, type ClubContext } from '../lib/club'
-import { describeTimeZone, emptyEventForm, eventFormFromEvent, EVENT_LIMITS, normalizeEventForm, type ClubEvent, type EventFormValues } from '../lib/events'
+import { describeTimeZone, emptyEventForm, eventFormFromEvent, EVENT_LIMITS, formatEventDatePart, normalizeEventForm, type ClubEvent, type EventFormValues } from '../lib/events'
 import type { FirebaseServices } from '../lib/firebase/client'
 import { hostSuggestionHint, suggestNextHost } from '../lib/hosts'
+import { notifyClub, useEmailEnabled } from '../lib/notify'
+import { REPEAT_LIMITS, repeatOptions, repeatStarts, shiftEnd, type Repeat } from '../lib/recurrence'
 import { Icon } from '../ui/Icon'
 import { useClubBookOptions, useClubEvents } from './data'
-import { eventCreatePayload, eventUpdatePayload } from './payloads'
+import { eventCreatePayload, eventUpdatePayload, seriesUpdatePayload } from './payloads'
 
 type PageProps = { services: FirebaseServices; club: ClubContext; currentUid: string }
 
@@ -23,6 +25,13 @@ function Optional() {
   return <span className="ev-optional">(optional)</span>
 }
 
+/** A date picked from "When can you make it?" arrives in the address. */
+function formFromDatePoll(params: URLSearchParams): EventFormValues | null {
+  const start = params.get('start') ?? ''
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(start)) return null
+  return { ...emptyEventForm(params.get('tz') || deviceTimeZone()), startsAt: start, title: (params.get('title') ?? '').slice(0, EVENT_LIMITS.title) }
+}
+
 /**
  * The form itself. `existing` is the gathering being edited, or null for a new
  * one. The book starts as "not chosen yet" (null) on a new gathering so the
@@ -33,12 +42,18 @@ function Optional() {
  */
 function EventForm({ services, club, currentUid, existing, events }: PageProps & { existing: ClubEvent | null; events: ClubEvent[] | null }) {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const members = useClubMembers(services, club.clubId)
   const clubDoc = useClubDoc(services, club.clubId)
   const { books, error: booksError } = useClubBookOptions(services, club.clubId)
-  const [values, setValues] = useState<EventFormValues>(() => (existing ? eventFormFromEvent(existing) : emptyEventForm(deviceTimeZone())))
+  const [values, setValues] = useState<EventFormValues>(() => (existing ? eventFormFromEvent(existing) : formFromDatePoll(searchParams) ?? emptyEventForm(deviceTimeZone())))
   const [hostChoice, setHostChoice] = useState(existing?.hostUid ?? '')
   const [bookChoice, setBookChoice] = useState<string | null>(existing ? existing.bookId ?? '' : null)
+  const [repeat, setRepeat] = useState<Repeat>('none')
+  const [repeatCount, setRepeatCount] = useState(6)
+  const [applyToLater, setApplyToLater] = useState(false)
+  const emailEnabled = useEmailEnabled(services, club.clubId)
+  const [emailChoice, setEmailChoice] = useState<boolean | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -48,6 +63,13 @@ function EventForm({ services, club, currentUid, existing, events }: PageProps &
   const bookId = bookChoice ?? currentBookId
   const hostMissing = Boolean(hostUid) && members !== null && !members.some((member) => member.uid === hostUid)
   const bookMissing = Boolean(bookId) && books !== null && !books.some((book) => book.id === bookId)
+  const choices = repeatOptions(values.startsAt)
+  const starts = existing ? [] : repeatStarts(values.startsAt, repeat, repeatCount)
+  const laterDates = existing?.seriesId ? (events ?? []).filter((event) => event.seriesId === existing.seriesId && event.status === 'scheduled' && event.startsAt.getTime() > existing.startsAt.getTime()) : []
+  // People need to hear about a new plan, or a new time or place; a tidied-up note can wait.
+  const before = existing ? eventFormFromEvent(existing) : null
+  const worthTelling = !before || (['startsAt', 'endsAt', 'venueName', 'venueAddress', 'onlineDetails'] as const).some((key) => before[key].trim() !== values[key].trim())
+  const sendEmail = Boolean(emailEnabled) && (emailChoice ?? worthTelling)
   const cancelTo = existing ? `/events/${existing.id}` : '/events'
 
   function update(field: keyof EventFormValues, value: string) {
@@ -65,14 +87,50 @@ function EventForm({ services, club, currentUid, existing, events }: PageProps &
       return
     }
     setSaving(true)
+    const eventsRef = collection(services.firestore, 'clubs', club.clubId, 'events')
     try {
+      let savedId: string
+      let wholeSeries = false
       if (existing) {
-        await updateDoc(doc(services.firestore, 'clubs', club.clubId, 'events', existing.id), eventUpdatePayload(fields))
-        navigate(`/events/${existing.id}`)
+        savedId = existing.id
+        const batch = writeBatch(services.firestore)
+        batch.update(doc(eventsRef, existing.id), eventUpdatePayload(fields))
+        if (applyToLater) {
+          for (const later of laterDates) {
+            const changes = seriesUpdatePayload(existing, fields, later)
+            if (changes) { batch.update(doc(eventsRef, later.id), changes); wholeSeries = true }
+          }
+        }
+        await batch.commit()
+      } else if (starts.length > 1) {
+        // Check every date before saving any of them.
+        const dates = starts.map((start, index) => normalizeEventForm({
+          ...values,
+          startsAt: start,
+          endsAt: values.endsAt ? shiftEnd(values.endsAt, values.startsAt, start) : '',
+          // Whose turn it is and which book it is change from one date to the next.
+          hostUid: index === 0 ? hostUid : '',
+          bookId: index === 0 ? bookId : '',
+        }))
+        const refs = dates.map(() => doc(eventsRef))
+        const batch = writeBatch(services.firestore)
+        dates.forEach((date, index) => batch.set(refs[index], eventCreatePayload(date, currentUid, refs[0].id)))
+        await batch.commit()
+        savedId = refs[0].id
+        wholeSeries = true
       } else {
-        const created = await addDoc(collection(services.firestore, 'clubs', club.clubId, 'events'), eventCreatePayload(fields, currentUid))
-        navigate(`/events/${created.id}`)
+        savedId = (await addDoc(eventsRef, eventCreatePayload(fields, currentUid))).id
       }
+      const datePollId = searchParams.get('datePoll')
+      const pick = Number(searchParams.get('pick'))
+      if (!existing && datePollId && Number.isInteger(pick)) {
+        // The gathering is saved either way; an organizer can still close the question by hand.
+        await updateDoc(doc(services.firestore, 'clubs', club.clubId, 'datePolls', datePollId), { status: 'closed', chosen: pick, updatedAt: serverTimestamp() }).catch(() => undefined)
+      }
+      const notice = sendEmail && !(existing && existing.status === 'cancelled')
+        ? await notifyClub(services, club.clubId, existing ? 'eventChanged' : 'eventCreated', savedId, wholeSeries)
+        : ''
+      navigate(`/events/${savedId}`, { state: { notice } })
     } catch (cause) {
       setError(friendlyError(cause, 'We couldn’t save this gathering. Please check the details and try again.'))
       setSaving(false)
@@ -97,6 +155,33 @@ function EventForm({ services, club, currentUid, existing, events }: PageProps &
           </div>
         </div>
         <p className="field-help ev-timezone"><Icon name="clock" size={16} /> <span>Time zone: <strong>{describeTimeZone(values.timezone)}</strong>. {existing ? 'Times are shown in the time zone this gathering was planned in.' : 'These are the times on your own clock.'}</span></p>
+        {!existing && (
+          <>
+            <div className="ev-form-pair">
+              <div>
+                <label htmlFor="event-repeat">Repeats</label>
+                <select id="event-repeat" value={choices.some((choice) => choice.value === repeat) ? repeat : 'none'} disabled={!values.startsAt} onChange={(event) => setRepeat(event.target.value as Repeat)}>
+                  {choices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+                </select>
+              </div>
+              {starts.length > 1 && (
+                <div>
+                  <label htmlFor="event-repeat-count">How many dates</label>
+                  <select id="event-repeat-count" value={repeatCount} onChange={(event) => setRepeatCount(Number(event.target.value))}>
+                    {Array.from({ length: REPEAT_LIMITS.max - REPEAT_LIMITS.min + 1 }, (_, index) => index + REPEAT_LIMITS.min).map((count) => <option key={count} value={count}>{count}</option>)}
+                  </select>
+                </div>
+              )}
+            </div>
+            {!values.startsAt && <p className="field-help">Choose the start first, then you can make it repeat.</p>}
+            {starts.length > 1 && (
+              <div className="ev-notice" role="status">
+                <p className="ev-muted"><strong>{starts.length} gatherings</strong> will be added. You can change or cancel each one later.</p>
+                <ul className="ev-repeat-list">{starts.map((start) => <li key={start}>{formatEventDatePart(new Date(`${start}:00Z`), 'UTC', 'date')}</li>)}</ul>
+              </div>
+            )}
+          </>
+        )}
       </fieldset>
 
       <fieldset>
@@ -118,6 +203,7 @@ function EventForm({ services, club, currentUid, existing, events }: PageProps &
           {hostMissing && <option value={hostUid}>A former member</option>}
           {(members ?? []).map((member) => <option key={member.uid} value={member.uid}>{member.displayName}{member.uid === currentUid ? ' (you)' : ''}</option>)}
         </select>
+        {starts.length > 1 && <p className="field-help">The host and book are for the first date. Set the others when you know them.</p>}
         <p className="field-help" id="event-host-help">
           {members === null ? 'Loading members…' : suggestion && members.length > 1 ? `${hostSuggestionHint(suggestion)}.` : 'Choose who is hosting, or leave it for later.'}
           {suggestion && members && members.length > 1 && hostUid !== suggestion.uid && (
@@ -147,6 +233,12 @@ function EventForm({ services, club, currentUid, existing, events }: PageProps &
         <textarea id="event-notes" rows={3} maxLength={EVENT_LIMITS.notes} value={values.notes} onChange={(event) => update('notes', event.target.value)} placeholder="e.g. We’ll cover chapters 1–10. Guests welcome!" />
       </fieldset>
 
+      {laterDates.length > 0 && (
+        <label className="ev-check"><input type="checkbox" checked={applyToLater} onChange={(event) => setApplyToLater(event.target.checked)} /> <span>Make the same changes to the {laterDates.length === 1 ? 'later date' : `${laterDates.length} later dates`} in this series <span className="ev-optional">(each keeps its own day, host and book)</span></span></label>
+      )}
+      {emailEnabled && (
+        <label className="ev-check"><input type="checkbox" checked={sendEmail} onChange={(event) => setEmailChoice(event.target.checked)} /> <span>Email the club about this</span></label>
+      )}
       {error && <p role="alert" className="ev-error">{error}</p>}
       <div className="ev-actions">
         <button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Saving…' : existing ? 'Save changes' : 'Save gathering'}</button>

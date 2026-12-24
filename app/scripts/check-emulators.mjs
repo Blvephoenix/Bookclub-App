@@ -256,16 +256,7 @@ if (webhook.ok || (await adminDb.doc(`clubs/${club.clubId}`).get()).data()?.plan
 }
 
 // ---- drawExchange ----
-// Paywall: a free club cannot draw names. Then the club is gifted Pro by hand for the rest of the checks.
-const lockedDraw = await callFunction('drawExchange', { clubId: club.clubId, exchangeId: 'synthetic-exchange' }, ownerToken)
-if (lockedDraw.response.ok || lockedDraw.body.error?.status !== 'FAILED_PRECONDITION' || !/coming soon/i.test(lockedDraw.body.error?.message ?? '')) {
-  throw new Error(`A free club was not stopped at the Pro paywall: ${JSON.stringify(lockedDraw.body)}`)
-}
-await adminDb.doc(`clubs/${club.clubId}`).update({ plan: 'pro', planSource: 'gift' })
-const giftedBilling = await callFunction('billingStatus', { clubId: club.clubId }, memberToken)
-if (giftedBilling.body.result?.plan !== 'pro' || giftedBilling.body.result.aiLimit !== 300) {
-  throw new Error(`A gifted club was not treated as Pro: ${JSON.stringify(giftedBilling.body)}`)
-}
+// Drawing names is free: every draw below runs on a club with the free plan.
 const exchangeRef = adminDb.doc(`clubs/${club.clubId}/exchanges/synthetic-exchange`)
 await exchangeRef.set({
   name: 'Synthetic gift exchange',
@@ -330,6 +321,13 @@ for (let round = 0; round < 15; round += 1) {
     throw new Error(`Repeated draw ${round} produced an invalid match: ${JSON.stringify(roundDraw.body)}`)
   }
   await adminDb.recursiveDelete(roundRef)
+}
+
+// ---- A club given Pro by hand gets the larger AI allowance ----
+await adminDb.doc(`clubs/${club.clubId}`).update({ plan: 'pro', planSource: 'gift' })
+const giftedBilling = await callFunction('billingStatus', { clubId: club.clubId }, memberToken)
+if (giftedBilling.body.result?.plan !== 'pro' || giftedBilling.body.result.aiLimit !== 300) {
+  throw new Error(`A gifted club was not treated as Pro: ${JSON.stringify(giftedBilling.body)}`)
 }
 
 // ---- aiAssist (no AI key in the emulator, so demo answers are built from the club's real data) ----
@@ -427,6 +425,84 @@ if (personOverLimit.body.error?.status !== 'RESOURCE_EXHAUSTED' || !personNextDa
 }
 await everyoneLimitRef.set({ count: 0 })
 
+// ---- Club emails (written to emulatorOutbox here instead of being sent) ----
+process.env.FUNCTIONS_EMULATOR = 'true'
+process.env.GCLOUD_PROJECT = projectId
+initializeAdminApp({ projectId }) // the functions' own code uses the default app
+const { runEventReminders, runCommentDigest } = requireFunctions('./lib/reminders.js')
+const HOUR = 60 * 60 * 1000
+const [goingUid, optedOutUid] = exchangeMemberUids
+const outbox = async () => (await adminDb.collection('emulatorOutbox').get()).docs.map((entry) => entry.data())
+const sentTo = (emails) => emails.map((email) => email.uid).sort()
+const expectSame = (actual, expected, what) => {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${what}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`)
+}
+const teaRef = adminDb.doc(`clubs/${club.clubId}/events/email-tea`)
+const startsAt = Timestamp.fromMillis(Date.now() + 24 * HOUR)
+await teaRef.set({ title: 'Tea & <b>books</b>', startsAt, timezone: 'America/New_York', venueName: 'Fellowship Hall', notes: '', status: 'scheduled', createdBy: ownerUid, createdAt: contributionTimestamp, updatedAt: contributionTimestamp })
+await teaRef.collection('rsvps').doc(memberUid).set({ status: 'no', updatedAt: contributionTimestamp })
+await teaRef.collection('rsvps').doc(goingUid).set({ status: 'going', bringing: 'Cookies', updatedAt: contributionTimestamp })
+await adminDb.doc(`clubs/${club.clubId}/members/${optedOutUid}`).update({ emailReminders: false })
+
+await Promise.all([runEventReminders(), runEventReminders()])
+await runEventReminders()
+let mail = await outbox()
+expectSame(sentTo(mail), [ownerUid, goingUid].sort(), 'Reminders should skip people who said no or opted out, and never repeat')
+const goingMail = mail.find((email) => email.uid === goingUid)
+if (!/You said you’re going/.test(goingMail.text) || !/Cookies/.test(goingMail.text) || /<b>/.test(goingMail.html) || !goingMail.text.includes(`?club=${club.clubId}`)
+  || !/haven’t replied/.test(mail.find((email) => email.uid === ownerUid).text) || !goingMail.headers['List-Unsubscribe-Post']) {
+  throw new Error(`The reminder email was not written correctly: ${JSON.stringify(goingMail)}`)
+}
+await teaRef.update({ startsAt: Timestamp.fromMillis(startsAt.toMillis() + HOUR) })
+await runEventReminders()
+mail = await outbox()
+expectSame(mail.length, 4, 'A gathering that moved should be reminded about again')
+
+const memberNotice = await callFunction('notifyClub', { clubId: club.clubId, kind: 'eventCreated', id: 'email-tea' }, memberToken)
+const ownerNotice = await callFunction('notifyClub', { clubId: club.clubId, kind: 'eventCreated', id: 'email-tea' }, ownerToken)
+const mismatched = await callFunction('notifyClub', { clubId: club.clubId, kind: 'eventCancelled', id: 'email-tea' }, ownerToken)
+await teaRef.update({ status: 'cancelled', updatedAt: Timestamp.now() })
+const cancelled = await callFunction('notifyClub', { clubId: club.clubId, kind: 'eventCancelled', id: 'email-tea' }, ownerToken)
+expectSame([memberNotice.body.error?.status, ownerNotice.body.result?.sent, mismatched.body.result?.sent, cancelled.body.result?.sent], ['PERMISSION_DENIED', 3, 0, 3], 'Club notices')
+mail = await outbox()
+const created = mail.filter((email) => email.key.startsWith('eventCreated'))
+expectSame(sentTo(created), [memberUid, ...exchangeMemberUids].sort(), 'A notice should reach everyone but the person who sent it')
+if (!created[0].subject.startsWith('New gathering: Tea') || !mail.some((email) => email.subject.startsWith('Cancelled: Tea'))) throw new Error('Notice subjects are wrong.')
+await adminDb.doc(`clubs/${club.clubId}/private/emailNotices`).set({ day: new Date().toISOString().slice(0, 10), count: 12 })
+const tooMany = await callFunction('notifyClub', { clubId: club.clubId, kind: 'eventCancelled', id: 'email-tea' }, ownerToken)
+expectSame(tooMany.body.error?.status, 'RESOURCE_EXHAUSTED', 'Notices per day')
+
+// Daily comment round-up: other people's comments only, spoilers hidden, once a day.
+const commentsRef = adminDb.collection(`clubs/${club.clubId}/comments`)
+const commentBase = { target: 'books/member-book', createdAt: Timestamp.now() }
+await commentsRef.doc('by-member').set({ ...commentBase, uid: memberUid, text: 'A lovely slow start' })
+await commentsRef.doc('by-going').set({ ...commentBase, uid: goingUid, text: 'The gardener did it', spoiler: true })
+await commentsRef.doc('old').set({ ...commentBase, uid: memberUid, text: 'Ancient history', createdAt: Timestamp.fromMillis(Date.now() - 30 * HOUR) })
+await runCommentDigest()
+await runCommentDigest()
+const digest = (await outbox()).filter((email) => email.key.startsWith('digest-'))
+expectSame(sentTo(digest), [ownerUid, memberUid, ...exchangeMemberUids].sort(), 'Comment round-up')
+const memberDigest = digest.find((email) => email.uid === memberUid)
+const ownerDigest = digest.find((email) => email.uid === ownerUid)
+if (/lovely slow start/.test(memberDigest.text) || !/lovely slow start/.test(ownerDigest.text) || /gardener|Ancient/.test(ownerDigest.text) || !/spoilers/.test(ownerDigest.text)) {
+  throw new Error(`The comment round-up showed the wrong things: ${ownerDigest.text}`)
+}
+
+// "Stop emails": opening the link only asks, a bad link does nothing, the button works.
+const stopUrl = goingMail.headers['List-Unsubscribe'].slice(1, -1)
+const goingRef = adminDb.doc(`clubs/${club.clubId}/members/${goingUid}`)
+const opened = await fetch(stopUrl)
+const afterOpening = (await goingRef.get()).data()
+const forged = await fetch(stopUrl.replace(/t=[^&]+/, `t=${'x'.repeat(32)}`), { method: 'POST' })
+const afterForged = (await goingRef.get()).data()
+const stopped = await fetch(stopUrl, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' })
+const afterStopping = (await goingRef.get()).data()
+expectSame([opened.status, afterOpening.emailUpdates ?? 'unset', forged.status, afterForged.emailUpdates ?? 'unset', stopped.status, afterStopping.emailUpdates, afterStopping.emailReminders], [200, 'unset', 400, 'unset', 200, false, false], 'Unsubscribing')
+
+const datePollRef = adminDb.doc(`clubs/${club.clubId}/datePolls/synthetic-dates`)
+await datePollRef.set({ title: 'Synthetic dates', options: [startsAt, startsAt], timezone: 'UTC', status: 'open', createdBy: memberUid, createdAt: contributionTimestamp, updatedAt: contributionTimestamp })
+await datePollRef.collection('answers').doc(memberUid).set({ picks: [0], updatedAt: contributionTimestamp })
+
 // ---- Things the departing member wrote about themself ----
 const pollRef = adminDb.doc(`clubs/${club.clubId}/polls/synthetic-poll`)
 await Promise.all([
@@ -472,6 +548,8 @@ if (removedProfile.exists
 }
 
 const leftoverPaths = [
+  `clubs/${club.clubId}/comments/by-member`,
+  `clubs/${club.clubId}/datePolls/synthetic-dates/answers/${memberUid}`,
   `clubs/${club.clubId}/events/member-event/rsvps/${memberUid}`,
   `clubs/${club.clubId}/reviews/member-book_${memberUid}`,
   `clubs/${club.clubId}/polls/synthetic-poll/votes/${memberUid}`,
@@ -483,6 +561,7 @@ if (leftovers.some((entry) => entry.exists)) {
   throw new Error(`Member removal left personal records behind: ${leftoverPaths.filter((_, index) => leftovers[index].exists).join(', ')}`)
 }
 const keptPaths = [
+  `clubs/${club.clubId}/comments/by-going`,
   `clubs/${club.clubId}/events/member-event/rsvps/${ownerUid}`,
   `clubs/${club.clubId}/reviews/member-book_${ownerUid}`,
   `clubs/${club.clubId}/polls/synthetic-poll/votes/${ownerUid}`,
@@ -609,4 +688,4 @@ if ((await adminDb.doc(`users/${uidFromIdToken(ownerToken)}`).get()).exists) {
 }
 await adminApp.delete()
 
-console.log('Emulator smoke checks passed: multi-club Auth, invite lifecycle/concurrency, club details and member roles, billing status, gift-exchange draws, AI helper demo answers and usage limits, member removal/anonymization/cleanup, owner-transfer/archive safeguards, explicit archived-club deletion, and account-wide deletion.')
+console.log('Emulator smoke checks passed: multi-club Auth, invite lifecycle/concurrency, club details and member roles, billing status, gift-exchange draws, AI helper demo answers and usage limits, reminders, notices, comment round-ups and unsubscribing, member removal/anonymization/cleanup, owner-transfer/archive safeguards, explicit archived-club deletion, and account-wide deletion.')

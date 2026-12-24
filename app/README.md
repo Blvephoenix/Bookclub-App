@@ -6,11 +6,11 @@ A private home for a book club: who's in it, what they like, what you're reading
 
 - **Members and gift ideas** – each member's birthday (no year), favorite treats, drinks, shops, wish list and things to avoid, plus reading tastes. Birthdays coming up appear on Home.
 - **Gift exchange** – Secret Santa sign-up and a one-tap draw; each person can see only their own match.
-- **Gatherings** – RSVP, "I'm bringing…", host suggestions, add-to-calendar, a recap afterwards, optional email reminders.
-- **Books** – live book and author search (Open Library, free; ISBN works too), current read, ratings and one-line reviews, voting on the next book, year in review.
+- **Gatherings** – RSVP, "I'm bringing…", host suggestions, repeating dates, "when can you make it?" date polls, add-to-calendar, comments, a recap afterwards, email reminders and change notices.
+- **Books** – live book and author search (Open Library, free; ISBN works too), current read, ratings and one-line reviews, comments with hidden spoilers, voting on the next book, year in review.
 - **AI helpers** (optional, via OpenRouter) – gift ideas, discussion questions, next-book picks, quick profile setup, meeting recap. Metered per club.
 - **Club tools** – shareable invite link, co-organizers, plain email-link or Google sign-in, phone-friendly layout.
-- **Plans** – free plan plus LitSync Pro (more AI requests, Secret Santa drawing, reminder emails). Subscribing is marked "coming soon" until Stripe is connected; a club can be given Pro by hand.
+- **Plans** – everything is free except extra AI requests, which are part of LitSync Pro. Subscribing is marked "coming soon" until Stripe is connected; a club can be given Pro by hand.
 
 Going live: see [DEPLOYMENT.md](DEPLOYMENT.md). Keys for OpenRouter and Stripe live only in Google Secret Manager.
 

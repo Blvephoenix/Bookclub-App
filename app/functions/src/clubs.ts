@@ -92,6 +92,7 @@ async function anonymizeMemberContributions(clubId: string, uid: string) {
     anonymizeContributionField(clubId, 'recommendations', 'recommendedBy', uid),
     anonymizeContributionField(clubId, 'recommendations', 'statusUpdatedBy', uid),
     anonymizeContributionField(clubId, 'polls', 'createdBy', uid),
+    anonymizeContributionField(clubId, 'datePolls', 'createdBy', uid),
     anonymizeContributionField(clubId, 'exchanges', 'createdBy', uid),
   ])
 
@@ -115,25 +116,29 @@ async function anonymizeMemberContributions(clubId: string, uid: string) {
 
 /**
  * Deletes everything a departing member wrote about themself: RSVPs, book
- * ratings, poll votes, and gift-exchange sign-ups. Matches in exchanges that
+ * ratings, comments, poll votes, and gift-exchange sign-ups. Matches in exchanges that
  * have already been drawn are repaired first by releaseFromGiftExchanges.
  */
 async function deleteMemberActivity(clubId: string, uid: string) {
   const clubRef = db.doc(`clubs/${clubId}`)
-  const [events, polls, exchanges, reviews] = await Promise.all([
+  const [events, polls, datePolls, exchanges, reviews, comments] = await Promise.all([
     clubRef.collection('events').select().get(),
     clubRef.collection('polls').select().get(),
+    clubRef.collection('datePolls').select().get(),
     clubRef.collection('exchanges').select().get(),
     clubRef.collection('reviews').where('uid', '==', uid).select().get(),
+    clubRef.collection('comments').where('uid', '==', uid).select().get(),
   ])
   const refs = [
     ...events.docs.map((event) => event.ref.collection('rsvps').doc(uid)),
     ...polls.docs.map((poll) => poll.ref.collection('votes').doc(uid)),
+    ...datePolls.docs.map((poll) => poll.ref.collection('answers').doc(uid)),
     ...exchanges.docs.flatMap((exchange) => [
       exchange.ref.collection('participants').doc(uid),
       exchange.ref.collection('assignments').doc(uid),
     ]),
     ...reviews.docs.map((review) => review.ref),
+    ...comments.docs.map((comment) => comment.ref),
   ]
   await batchWrite(refs, (batch, ref) => batch.delete(ref))
 }
@@ -253,6 +258,7 @@ async function exitClubMembership(clubId: string, targetUid: string, actorUid: s
       wishlist: FieldValue.delete(),
       giftAvoid: FieldValue.delete(),
       emailReminders: FieldValue.delete(),
+      emailUpdates: FieldValue.delete(),
       profileUpdatedAt: now,
     })
     transaction.delete(userMembershipRef)

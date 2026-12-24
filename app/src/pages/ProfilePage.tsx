@@ -5,6 +5,7 @@ import { onlineBookLookup } from '../lib/bookLookup'
 import { friendlyError, memberFromData, MONTH_NAMES } from '../lib/club'
 import { daysInBirthdayMonth, GIFT_LIST_LIMITS, isValidBirthday, PROFILE_LIST_LIMITS } from '../lib/members'
 import type { AiProfileDraft } from '../lib/ai'
+import { useEmailEnabled } from '../lib/notify'
 import { AiAssist } from '../ui/AiAssist'
 import { Icon } from '../ui/Icon'
 import { TagInput, type TagSuggestion } from '../ui/TagInput'
@@ -26,12 +27,14 @@ type ProfileForm = {
   wishlist: string[]
   giftAvoid: string[]
   emailReminders: boolean
+  emailUpdates: boolean
 }
 
 const emptyForm: ProfileForm = {
   displayName: '', about: '', sharedLocationLabel: '', favoriteAuthors: [], favoriteBooks: [], genres: [], hobbies: [],
   birthdayMonth: '', birthdayDay: '', favoriteTreats: [], favoriteDrinks: [], favoriteStores: [], wishlist: [], giftAvoid: [],
   emailReminders: true,
+  emailUpdates: true,
 }
 
 // Live lookups for the type-ahead fields. Module-level so they are stable between renders.
@@ -74,6 +77,7 @@ export function MemberProfilePage({ services, club, currentUid }: PageProps) {
   const [saved, setSaved] = useState(false)
   const [aiText, setAiText] = useState('')
   const [aiNotice, setAiNotice] = useState(false)
+  const emailEnabled = useEmailEnabled(services, club.clubId)
 
   useEffect(() => onSnapshot(profileRef, (snapshot) => {
     if (!snapshot.exists()) {
@@ -99,6 +103,7 @@ export function MemberProfilePage({ services, club, currentUid }: PageProps) {
       wishlist: member.wishlist,
       giftAvoid: member.giftAvoid,
       emailReminders: member.emailReminders,
+      emailUpdates: member.emailUpdates,
     }))
     setLoading(false)
   }, () => {
@@ -160,6 +165,7 @@ export function MemberProfilePage({ services, club, currentUid }: PageProps) {
         wishlist: form.wishlist,
         giftAvoid: form.giftAvoid,
         emailReminders: form.emailReminders,
+        emailUpdates: form.emailUpdates,
         profileUpdatedAt: serverTimestamp(),
       })
       setDirty(false)
@@ -255,12 +261,16 @@ export function MemberProfilePage({ services, club, currentUid }: PageProps) {
         </section>
 
         <section className="form-card">
-          <h2 className="form-section-title"><Icon name="mail" size={20} /> Reminders</h2>
+          <h2 className="form-section-title"><Icon name="mail" size={20} /> Emails</h2>
           <label className="checkbox-label">
             <input type="checkbox" checked={form.emailReminders} onChange={(event) => update('emailReminders', event.target.checked)} />
-            Email me a reminder the day before each gathering
+            Remind me the day before each gathering
           </label>
-          <p className="field-help"><Icon name="lock" size={14} /> Reminder emails are part of LitSync Pro, which is coming soon. Your choice is saved for when it opens.</p>
+          <label className="checkbox-label">
+            <input type="checkbox" checked={form.emailUpdates} onChange={(event) => update('emailUpdates', event.target.checked)} />
+            Tell me about new or changed plans, votes, and a daily round-up of new comments
+          </label>
+          {emailEnabled === false && <p className="field-help">Emails aren’t switched on yet. Your choices are saved for when they are.</p>}
         </section>
 
         <div className="sticky-save">
