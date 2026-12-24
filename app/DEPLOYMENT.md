@@ -102,7 +102,7 @@ The subscription belongs to the club, not to each member.
 ### Club emails (Resend)
 
 Reminders the day before a gathering, news about new, changed and cancelled
-plans, votes, and a daily round-up of comments. Nothing is sent, and nothing is
+plans, votes, birthdays a week ahead, and a daily round-up of comments. Nothing is sent, and nothing is
 saved up, until this is set up. The app hides its email options until then.
 
 1. Create an account at <https://resend.com>. The free plan allows 3,000 emails

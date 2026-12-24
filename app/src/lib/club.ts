@@ -66,6 +66,10 @@ export type ClubMember = {
   emailReminders: boolean
   /** false = the member opted out of emails about new and changed plans, votes and comments. */
   emailUpdates: boolean
+  /** false = the member opted out of hearing about birthdays a week ahead. */
+  emailBirthdays: boolean
+  /** true = a page an organizer keeps for someone without an account; `uid` is then the page's id. */
+  managed?: boolean
 }
 
 function stringList(value: unknown): string[] {
@@ -95,6 +99,7 @@ export function memberFromData(uid: string, data: Record<string, unknown>): Club
     giftAvoid: stringList(data.giftAvoid),
     emailReminders: data.emailReminders !== false,
     emailUpdates: data.emailUpdates !== false,
+    emailBirthdays: data.emailBirthdays !== false,
   }
 }
 
@@ -110,6 +115,20 @@ export function useClubMembers(services: FirebaseServices, clubId: string): Club
     }, () => setMembers([]))
   }, [clubId, services.firestore])
   return members
+}
+
+/**
+ * People the organizers keep a page for because they have no account. They are
+ * kept apart from members on purpose: they can't reply, vote, host or sign in.
+ */
+export function useClubPeople(services: FirebaseServices, clubId: string): ClubMember[] | null {
+  const [people, setPeople] = useState<ClubMember[] | null>(null)
+  useEffect(() => onSnapshot(collection(services.firestore, 'clubs', clubId, 'people'), (snapshot) => {
+    setPeople(snapshot.docs
+      .map((entry) => ({ ...memberFromData(entry.id, entry.data()), photoURL: undefined, role: 'member' as const, managed: true }))
+      .sort((left, right) => left.displayName.localeCompare(right.displayName)))
+  }, () => setPeople([])), [clubId, services.firestore])
+  return people
 }
 
 /** The signed-in member's own name in this club, live. `null` until it is known. */

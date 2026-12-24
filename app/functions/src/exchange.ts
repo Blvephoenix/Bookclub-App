@@ -1,33 +1,21 @@
 import { randomInt } from 'node:crypto'
 import { Timestamp } from 'firebase-admin/firestore'
+import type { DocumentReference } from 'firebase-admin/firestore'
 import { HttpsError, onCall } from 'firebase-functions/v2/https'
+import { allowedBy, drawAssignments, pairsFromData } from './matching'
 import { db, onlyKeys, payloadRecord, requireUid, requiredId } from './shared'
 
 const MIN_PARTICIPANTS = 3
 const MAX_PARTICIPANTS = 200
 
-function shuffled<Item>(items: Item[]): Item[] {
-  const result = [...items]
-  for (let index = result.length - 1; index > 0; index -= 1) {
-    const swap = randomInt(index + 1)
-    ;[result[index], result[swap]] = [result[swap], result[index]]
-  }
-  return result
-}
-
-/**
- * Pairs every giver with a recipient so that nobody draws themself and
- * everyone receives exactly once. Reshuffles until no one is matched with
- * themself, which makes every valid draw equally likely.
- */
-export function drawAssignments(participants: string[]): Map<string, string> {
-  if (participants.length < 2) throw new Error('At least two participants are required.')
-  for (;;) {
-    const recipients = shuffled(participants)
-    if (participants.every((giver, index) => recipients[index] !== giver)) {
-      return new Map(participants.map((giver, index) => [giver, recipients[index]]))
-    }
-  }
+/** Who each person had in the club's most recent earlier draw, so the same match isn't repeated. */
+async function previousMatches(clubRef: DocumentReference, exchangeId: string): Promise<Map<string, string>> {
+  const drawn = await clubRef.collection('exchanges').where('status', '==', 'drawn').get()
+  const latest = drawn.docs.filter((entry) => entry.id !== exchangeId && entry.data().drawnAt instanceof Timestamp)
+    .sort((left, right) => right.data().drawnAt.toMillis() - left.data().drawnAt.toMillis())[0]
+  if (!latest) return new Map()
+  const assignments = await latest.ref.collection('assignments').get()
+  return new Map(assignments.docs.map((entry) => [entry.id, String(entry.data().recipientUid)]))
 }
 
 export const drawExchange = onCall(async (request) => {
@@ -39,14 +27,16 @@ export const drawExchange = onCall(async (request) => {
   const clubRef = db.doc(`clubs/${clubId}`)
   const exchangeRef = clubRef.collection('exchanges').doc(exchangeId)
   let participantCount = 0
+  const previous = await previousMatches(clubRef, exchangeId)
 
   await db.runTransaction(async (transaction) => {
-    const [clubSnapshot, actorSnapshot, exchangeSnapshot, participants, activeMembers] = await Promise.all([
+    const [clubSnapshot, actorSnapshot, exchangeSnapshot, participants, activeMembers, exclusions] = await Promise.all([
       transaction.get(clubRef),
       transaction.get(clubRef.collection('members').doc(uid)),
       transaction.get(exchangeRef),
       transaction.get(exchangeRef.collection('participants')),
       transaction.get(clubRef.collection('members').where('status', '==', 'active').select()),
+      transaction.get(exchangeRef.collection('settings').doc('exclusions')),
     ])
     const actor = actorSnapshot.data()
     if (!actor || actor.status !== 'active' || !['owner', 'admin'].includes(actor.role)) {
@@ -70,11 +60,19 @@ export const drawExchange = onCall(async (request) => {
       throw new HttpsError('failed-precondition', `A gift exchange can include up to ${MAX_PARTICIPANTS} people.`)
     }
 
+    // Keeping couples apart is a rule. Not repeating the last draw is only a wish, dropped when it can't be met.
+    const allowed = allowedBy(pairsFromData(exclusions.data()?.pairs))
+    const matches = drawAssignments(givers, (giver, recipient) => allowed(giver, recipient) && previous.get(giver) !== recipient, randomInt)
+      ?? drawAssignments(givers, allowed, randomInt)
+    if (!matches) {
+      throw new HttpsError('failed-precondition', 'With those people kept apart, there is no way to match everyone. Remove one of the pairs, or wait for more people to join.')
+    }
+
     const now = Timestamp.now()
     for (const entry of participants.docs) {
       if (!activeUids.has(entry.id)) transaction.delete(entry.ref)
     }
-    for (const [giverUid, recipientUid] of drawAssignments(givers)) {
+    for (const [giverUid, recipientUid] of matches) {
       transaction.set(exchangeRef.collection('assignments').doc(giverUid), { recipientUid, createdAt: now })
     }
     transaction.update(exchangeRef, { status: 'drawn', drawnAt: now, updatedAt: now })

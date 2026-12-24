@@ -99,10 +99,13 @@ export async function requireActiveMember(clubId: string, uid: string): Promise<
 export async function batchWrite(
   refs: DocumentReference[],
   apply: (batch: FirebaseFirestore.WriteBatch, ref: DocumentReference) => void,
+  /** How many writes `apply` makes for each reference. */
+  writesEach = 1,
 ) {
-  for (let start = 0; start < refs.length; start += 400) {
+  const size = Math.floor(400 / writesEach)
+  for (let start = 0; start < refs.length; start += size) {
     const batch = db.batch()
-    for (const ref of refs.slice(start, start + 400)) apply(batch, ref)
+    for (const ref of refs.slice(start, start + size)) apply(batch, ref)
     await batch.commit()
   }
 }

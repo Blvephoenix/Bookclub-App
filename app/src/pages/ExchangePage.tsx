@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
+import { useEffect, useId, useState, type FormEvent } from 'react'
+import { addDoc, collection, deleteDoc, doc, getDoc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { Link } from 'react-router-dom'
 import { callFunction, canManageClub, friendlyError, memberName, useClubMembers, type ClubMember } from '../lib/club'
+import '../gifts/gifts.css'
 import { Avatar } from '../ui/Avatar'
 import { useConfirm } from '../ui/confirm'
 import { Icon } from '../ui/Icon'
@@ -16,6 +17,12 @@ type Exchange = {
   status: 'signup' | 'drawn'
 }
 type Participant = { uid: string; wishNote: string }
+type Pair = { a: string; b: string }
+const MAX_PAIRS = 50
+
+function pairsFrom(data: Record<string, unknown> | undefined): Pair[] {
+  return Array.isArray(data?.pairs) ? data.pairs.filter((pair): pair is Pair => typeof pair?.a === 'string' && typeof pair?.b === 'string') : []
+}
 
 export function GiftExchangePage(props: PageProps) {
   const { services, club } = props
@@ -57,7 +64,7 @@ export function GiftExchangePage(props: PageProps) {
         {canManage && !creating && <button className="button button-primary" type="button" onClick={() => setCreating(true)}><Icon name="plus" size={16} /> Start an exchange</button>}
       </div>
       {error && <p className="auth-error" role="alert">{error}</p>}
-      {creating && <ExchangeForm {...props} onDone={() => setCreating(false)} />}
+      {creating && <ExchangeForm {...props} previousId={exchanges?.[0]?.id} onDone={() => setCreating(false)} />}
       {exchanges === null ? <p className="field-help" role="status">Loading…</p> : exchanges.length === 0 && !creating ? (
         <section className="list-card empty-state-card">
           <div className="empty-illustration" aria-hidden="true"><Icon name="gift" size={26} /></div>
@@ -71,7 +78,7 @@ export function GiftExchangePage(props: PageProps) {
   )
 }
 
-function ExchangeForm({ services, club, currentUid, onDone }: PageProps & { onDone: () => void }) {
+function ExchangeForm({ services, club, currentUid, previousId, onDone }: PageProps & { previousId?: string; onDone: () => void }) {
   const [name, setName] = useState(`Secret Santa ${new Date().getFullYear()}`)
   const [budget, setBudget] = useState('')
   const [exchangeDate, setExchangeDate] = useState('')
@@ -84,7 +91,8 @@ function ExchangeForm({ services, club, currentUid, onDone }: PageProps & { onDo
     setBusy(true)
     setError(null)
     try {
-      await addDoc(collection(services.firestore, 'clubs', club.clubId, 'exchanges'), {
+      const exchanges = collection(services.firestore, 'clubs', club.clubId, 'exchanges')
+      const created = await addDoc(exchanges, {
         name: name.trim().slice(0, 80),
         budget: budget.trim().slice(0, 40),
         exchangeDate: exchangeDate.trim().slice(0, 40),
@@ -94,6 +102,11 @@ function ExchangeForm({ services, club, currentUid, onDone }: PageProps & { onDo
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       })
+      if (previousId) {
+        // Couples are usually still couples: start from last time's list. It can be changed before the draw.
+        const pairs = await getDoc(doc(exchanges, previousId, 'settings', 'exclusions')).then((snapshot) => pairsFrom(snapshot.data()), () => [])
+        if (pairs.length > 0) await setDoc(doc(exchanges, created.id, 'settings', 'exclusions'), { pairs, updatedAt: serverTimestamp() }).catch(() => undefined)
+      }
       onDone()
     } catch (cause) {
       setError(friendlyError(cause, 'We couldn’t start the exchange. Please try again.'))
@@ -118,6 +131,67 @@ function ExchangeForm({ services, club, currentUid, onDone }: PageProps & { onDo
         <button className="button button-outline" type="button" onClick={onDone}>Cancel</button>
       </div>
     </form>
+  )
+}
+
+/** Organizers: couples and others who shouldn't buy for each other. */
+function KeepApart({ services, club, exchangeId, members }: { services: PageProps['services']; club: PageProps['club']; exchangeId: string; members: ClubMember[] }) {
+  const id = useId()
+  const [pairs, setPairs] = useState<Pair[] | null>(null)
+  const [first, setFirst] = useState('')
+  const [second, setSecond] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const ref = doc(services.firestore, 'clubs', club.clubId, 'exchanges', exchangeId, 'settings', 'exclusions')
+
+  useEffect(() => onSnapshot(doc(services.firestore, 'clubs', club.clubId, 'exchanges', exchangeId, 'settings', 'exclusions'), (snapshot) => setPairs(pairsFrom(snapshot.data())), () => { setPairs([]); setError('We couldn’t load who is being kept apart.') }), [club.clubId, exchangeId, services.firestore])
+
+  async function save(next: Pair[]) {
+    setBusy(true)
+    setError(null)
+    try {
+      await setDoc(ref, { pairs: next, updatedAt: serverTimestamp() })
+      setFirst('')
+      setSecond('')
+    } catch (cause) {
+      setError(friendlyError(cause, 'We couldn’t save that. Please try again.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const known = pairs?.some((pair) => (pair.a === first && pair.b === second) || (pair.a === second && pair.b === first)) ?? false
+  // Pairs with someone who has left the club no longer matter.
+  const shown = (pairs ?? []).filter((pair) => [pair.a, pair.b].every((uid) => members.some((member) => member.uid === uid)))
+  const choose = (label: string, value: string, onChange: (uid: string) => void, other: string, suffix: string) => (
+    <>
+      <label className="visually-hidden" htmlFor={`${id}-${suffix}`}>{label}</label>
+      <select id={`${id}-${suffix}`} value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{label}</option>
+        {members.filter((member) => member.uid !== other).map((member) => <option key={member.uid} value={member.uid}>{member.displayName}</option>)}
+      </select>
+    </>
+  )
+  return (
+    <div className="gp-pairs">
+      <h3>Keep apart</h3>
+      <p className="field-help">Add couples, or anyone who shouldn’t draw each other. Only organizers can see this list. We also avoid repeating last time’s matches when we can.</p>
+      {shown.length > 0 && (
+        <ul className="chip-list">
+          {shown.map((pair) => {
+            const names = `${memberName(members, pair.a)} and ${memberName(members, pair.b)}`
+            return <li className="chip" key={`${pair.a}-${pair.b}`}>{names} <button type="button" disabled={busy} aria-label={`Let ${names} draw each other again`} onClick={() => void save((pairs ?? []).filter((entry) => entry !== pair))}><Icon name="x" size={12} /></button></li>
+          })}
+        </ul>
+      )}
+      <div className="gp-pair-form">
+        {choose('First person', first, setFirst, second, 'first')}
+        {choose('Second person', second, setSecond, first, 'second')}
+        <button className="button button-soft" type="button" disabled={busy || pairs === null || !first || !second || known || pairs.length >= MAX_PAIRS} onClick={() => void save([...(pairs ?? []), { a: first, b: second }])}>Keep apart</button>
+      </div>
+      {known && <p className="field-help">They’re already being kept apart.</p>}
+      {error && <p className="auth-error" role="alert">{error}</p>}
+    </div>
   )
 }
 
@@ -242,6 +316,7 @@ function ExchangeCard({ services, club, currentUid, exchange, members }: PagePro
         ) : <p className="field-help">Nobody yet — be the first!</p>}
       </div>
 
+      {canManage && !drawn && <KeepApart services={services} club={club} exchangeId={exchange.id} members={members} />}
       {canManage && (
         <div className="button-row exchange-admin">
           {!drawn && <button className="button button-primary" type="button" disabled={busy || (participants?.length ?? 0) < 3} onClick={() => void draw()}><Icon name="sparkles" size={16} /> Draw names</button>}

@@ -1,5 +1,22 @@
 {
-  "indexes": [],
+  "indexes": [
+    {
+      "collectionGroup": "members",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "birthdayMonth", "order": "ASCENDING" },
+        { "fieldPath": "birthdayDay", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "people",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "birthdayMonth", "order": "ASCENDING" },
+        { "fieldPath": "birthdayDay", "order": "ASCENDING" }
+      ]
+    }
+  ],
   "fieldOverrides": [
     {
       "collectionGroup": "events",

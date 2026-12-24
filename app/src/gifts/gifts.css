@@ -1,0 +1,25 @@
+.gp { display: grid; gap: 12px; border-color: #d9cdee; background: linear-gradient(180deg, #faf7fe, var(--paper) 160px); }
+.gp > h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 1.375rem; }
+.gp h3 { margin: 6px 0 0; color: var(--ink-soft); font-family: Inter, 'Segoe UI', sans-serif; font-size: .8125rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.gp-secret { margin: 0; color: #4b3a72; font-size: .9375rem; }
+.gp-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.gp-list li { display: flex; flex-wrap: wrap; min-height: 52px; align-items: center; gap: 6px 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+.gp-list li.is-taken { border-color: #bfd3bf; background: #f3f8f0; }
+.gp-text { display: grid; min-width: 0; flex: 1 1 180px; font-size: 1rem; overflow-wrap: anywhere; }
+.gp-text strong { font-weight: 600; }
+.gp-text small { display: flex; align-items: center; gap: 5px; color: var(--ink-soft); font-size: .875rem; }
+.gp-actions { display: flex; gap: 14px; }
+.gp-actions button { min-height: 40px; padding: 0 2px; border: 0; color: var(--forest); background: none; font: inherit; font-size: .875rem; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.gp-given summary { min-height: 40px; color: var(--ink-soft); font-size: .9375rem; font-weight: 600; line-height: 40px; cursor: pointer; }
+.gp-form { display: grid; gap: 8px; padding-top: 14px; border-top: 1px dashed #d9cdee; }
+.gp-form > label { font-size: .9375rem; font-weight: 600; }
+.gp-form > input { width: 100%; min-height: 46px; padding: 0 12px; border: 1px solid #cfd8cb; border-radius: 9px; color: var(--ink); background: #fff; font-size: 1rem; }
+.gp-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; }
+.gp-choice label { display: flex; min-height: 44px; align-items: center; gap: 8px; font-size: 1rem; }
+.gp-choice input { width: 20px; height: 20px; accent-color: var(--forest); }
+.gp-choice .button { margin-left: auto; }
+.gp-private { display: flex; align-items: center; gap: 8px; }
+.gp-pairs { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #fbfcf9; }
+.gp-pairs h3 { margin: 0; }
+.gp-pair-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gp-pair-form select { min-width: 0; min-height: 44px; flex: 1 1 140px; padding: 0 10px; border: 1px solid #cfd8cb; border-radius: 9px; color: var(--ink); background: #fff; font-size: 1rem; }

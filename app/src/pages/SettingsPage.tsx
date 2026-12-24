@@ -6,6 +6,7 @@ import { callFunction, canManageClub, friendlyError, useBillingStatus, useClubDo
 import { Avatar } from '../ui/Avatar'
 import { useConfirm } from '../ui/confirm'
 import { Icon } from '../ui/Icon'
+import { InviteLinkPanel } from '../ui/InviteLinkPanel'
 import type { PageProps } from './types'
 
 type Invitation = {
@@ -42,7 +43,6 @@ export function ClubSettingsPage(props: PageProps) {
 function InviteSection({ services, club }: PageProps) {
   const [invitations, setInvitations] = useState<Invitation[] | null>(null)
   const [link, setLink] = useState<{ url: string; people: number } | null>(null)
-  const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [now] = useState(() => Date.now())
@@ -55,7 +55,6 @@ function InviteSection({ services, club }: PageProps) {
   async function createLink(people: number) {
     setBusy(true)
     setError(null)
-    setCopied(false)
     try {
       const result = await callFunction<{ clubId: string; maxUses: number }, { token: string }>(services, 'createClubInvitation', { clubId: club.clubId, maxUses: people })
       setLink({ url: buildInvitationUrl(window.location.origin, result.token), people })
@@ -64,23 +63,6 @@ function InviteSection({ services, club }: PageProps) {
     } finally {
       setBusy(false)
     }
-  }
-
-  async function copyLink() {
-    if (!link) return
-    try {
-      await navigator.clipboard.writeText(link.url)
-      setCopied(true)
-    } catch {
-      setError('Copying didn’t work in this browser. Press and hold the link to copy it.')
-    }
-  }
-
-  async function shareLink() {
-    if (!link) return
-    try {
-      await navigator.share({ title: `Join ${club.clubName} on LitSync`, text: `You’re invited to join ${club.clubName}, our book club’s private space on LitSync.`, url: link.url })
-    } catch { /* the person closed the share sheet */ }
   }
 
   async function revoke(invitation: Invitation) {
@@ -100,7 +82,6 @@ function InviteSection({ services, club }: PageProps) {
   const active = (invitations ?? []).filter((invitation) => !invitation.revokedAt
     && invitation.useCount < invitation.maxUses
     && (!invitation.expiresAt || invitation.expiresAt.toDate().getTime() > now))
-  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 
   return (
     <section className="list-card">
@@ -111,15 +92,13 @@ function InviteSection({ services, club }: PageProps) {
         <button className="button button-outline" type="button" disabled={busy} onClick={() => void createLink(1)}><Icon name="user" size={16} /> Invite one person</button>
       </div>
       {link && (
-        <div className="invite-link-panel" role="status">
-          <label htmlFor="new-invite-link">{link.people === 1 ? 'Your link for one person' : `Your club link (up to ${link.people} people)`}</label>
-          <input id="new-invite-link" readOnly value={link.url} onFocus={(event) => event.currentTarget.select()} />
-          <div className="button-row">
-            <button className="button button-soft" type="button" onClick={() => void copyLink()}><Icon name={copied ? 'check' : 'copy'} size={16} /> {copied ? 'Copied!' : 'Copy link'}</button>
-            {canShare && <button className="button button-soft" type="button" onClick={() => void shareLink()}><Icon name="share" size={16} /> Share…</button>}
-          </div>
-          <p className="field-help">Copy it now — to keep your club private, we can’t show this link again. You can always make a new one.</p>
-        </div>
+        <InviteLinkPanel
+          key={link.url}
+          label={link.people === 1 ? 'Your link for one person' : `Your club link (up to ${link.people} people)`}
+          url={link.url}
+          shareTitle={`Join ${club.clubName} on LitSync`}
+          shareText={`You’re invited to join ${club.clubName}, our book club’s private space on LitSync.`}
+        />
       )}
       {active.length > 0 && (
         <ul className="invitation-list">

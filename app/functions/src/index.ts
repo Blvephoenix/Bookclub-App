@@ -16,4 +16,5 @@ export { billingStatus, createBillingPortalSession, createCheckoutSession, strip
 export { aiAssist } from './ai'
 export { emailUnsubscribe } from './email'
 export { notifyClub } from './notices'
-export { sendCommentDigest, sendEventReminders } from './reminders'
+export { mergePerson } from './people'
+export { sendBirthdayHeadsUp, sendCommentDigest, sendEventReminders } from './reminders'

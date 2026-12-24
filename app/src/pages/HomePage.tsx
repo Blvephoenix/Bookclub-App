@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import type { Timestamp } from 'firebase/firestore'
 import { Link } from 'react-router-dom'
-import { canManageClub, daysUntilBirthday, formatBirthday, memberName, useClubDoc, useClubMembers } from '../lib/club'
+import { canManageClub, daysUntilBirthday, formatBirthday, memberName, useClubDoc, useClubMembers, useClubPeople } from '../lib/club'
 import { formatEventDatePart } from '../lib/events'
 import { profileCompleteness } from '../lib/members'
 import { useClubCollection } from '../lib/useCollection'
@@ -24,6 +24,7 @@ function Cover({ book }: { book?: BookDoc }) {
 export function ClubHomePage({ services, club, currentUid, firstName, rsvp, dateNudge }: PageProps & { firstName: string; rsvp?: (eventId: string) => ReactNode; dateNudge?: ReactNode }) {
   const clubDoc = useClubDoc(services, club.clubId)
   const members = useClubMembers(services, club.clubId)
+  const people = useClubPeople(services, club.clubId)
   const books = useClubCollection<BookDoc>(services, club.clubId, 'books')
   const entries = useClubCollection<EntryDoc>(services, club.clubId, 'readingHistory')
   const events = useClubCollection<EventDoc>(services, club.clubId, 'events')
@@ -41,12 +42,14 @@ export function ClubHomePage({ services, club, currentUid, firstName, rsvp, date
       .filter((event) => event.status === 'scheduled' && event.startsAt && event.startsAt.toMillis() >= now - 3 * 3_600_000)
       .sort((a, b) => a.startsAt!.toMillis() - b.startsAt!.toMillis())[0]
   }, [events])
-  const birthdays = useMemo(() => (members ?? [])
+  const birthdays = useMemo(() => [...(members ?? []), ...(people ?? [])]
     .filter((member) => member.birthdayMonth && member.birthdayDay)
     .map((member) => ({ member, days: daysUntilBirthday(member.birthdayMonth!, member.birthdayDay!) }))
     .filter((item) => item.days <= 45)
     .sort((a, b) => a.days - b.days)
-    .slice(0, 4), [members])
+    .slice(0, 4), [members, people])
+  // The person having the birthday doesn't need to be told to buy themself something.
+  const soon = birthdays.find((item) => item.days <= 7 && item.member.uid !== currentUid)
   const openPoll = (polls ?? []).find((poll) => poll.status === 'open')
   const latestIdeas = useMemo(() => [...(ideas ?? [])]
     .filter((idea) => idea.status === 'suggested' || idea.status === 'shortlisted')
@@ -159,6 +162,13 @@ export function ClubHomePage({ services, club, currentUid, firstName, rsvp, date
         </section>
       </div>
 
+      {soon && (
+        <Link className="nudge-card" to={`/members/${soon.member.uid}`}>
+          <Icon name="cake" size={22} />
+          <span><strong>{soon.member.displayName}’s birthday is {soon.days === 0 ? 'today' : soon.days === 1 ? 'tomorrow' : `in ${soon.days} days`}</strong><small>See their gift ideas, and who’s getting what.</small></span>
+          <Icon name="chevronRight" size={18} />
+        </Link>
+      )}
       {dateNudge}
       {openPoll && (
         <Link className="nudge-card nudge-vote" to="/recommendations">
